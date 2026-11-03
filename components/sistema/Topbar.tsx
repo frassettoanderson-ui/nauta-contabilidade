@@ -60,13 +60,38 @@ export default function Topbar() {
     window.location.reload()
   }
   const sair = async () => { await signOut({ redirect: false }); window.location.href = '/sistema/login' }
-  // Nome curto do escritório no canto esquerdo da barra ("Nauta Contabilidade" → NAUTA)
-  const escritorio = (ativo?.nome ?? 'Atuan Contabilidade').replace(/\s+contabilidade$/i, '').toUpperCase()
+  // Escritório ativo no canto esquerdo da barra, com seta para trocar de perfil
+  const escritorio = (ativo?.nome ?? 'Atuan Contabilidade').toUpperCase()
+  const [menuEsc, setMenuEsc] = useState(false)
+  const refEsc = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const onDoc = (e: MouseEvent) => { if (refEsc.current && !refEsc.current.contains(e.target as Node)) setMenuEsc(false) }
+    document.addEventListener('mousedown', onDoc)
+    return () => document.removeEventListener('mousedown', onDoc)
+  }, [])
 
   return (
     <>
       <header className="hidden lg:flex items-center gap-4 px-6 py-2.5 text-white shrink-0" style={{ background: '#0e2240' }}>
-        <span className="text-lg font-bold tracking-wider" style={{ color: '#ffffff' }}>{escritorio}</span>
+        <div className="relative" ref={refEsc}>
+          <button onClick={() => perfis.length > 1 && setMenuEsc(m => !m)}
+            className={`flex items-center gap-2 rounded px-1 py-0.5 transition ${perfis.length > 1 ? 'hover:bg-white/10' : 'cursor-default'}`}>
+            <span className="text-lg font-bold tracking-wider" style={{ color: '#ffffff' }}>{escritorio}</span>
+            {perfis.length > 1 && <ChevronDown size={18} style={{ color: '#F8B07A' }} />}
+          </button>
+          {menuEsc && (
+            <div className="absolute left-0 top-10 z-50 w-64 overflow-hidden rounded-md border border-slate-200 bg-white py-1 text-slate-700 shadow-xl">
+              {perfis.map(p => (
+                <button key={p.id} onClick={() => trocarPerfil(p.id)} disabled={!!trocando}
+                  className={`flex w-full items-center gap-2 px-3 py-2 text-sm hover:bg-slate-50 ${p.id === ativo?.id ? 'font-semibold text-slate-900' : ''}`}>
+                  <span className="flex-1 text-left uppercase">{p.nome}</span>
+                  {trocando === p.id ? <Loader2 size={14} className="animate-spin text-slate-400" />
+                    : p.id === ativo?.id && <Check size={15} style={{ color: '#F47920' }} />}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         <div className="ml-auto flex items-center gap-4" ref={ref}>
           <button onClick={() => setMenu(m => !m)} className="flex items-center gap-3 rounded px-1 py-0.5 hover:bg-white/10 transition">
             <span className="grid h-8 w-8 place-items-center overflow-hidden rounded-full bg-white/15">

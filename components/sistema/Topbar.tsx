@@ -7,7 +7,7 @@ import { getPerfil, updatePerfil, uploadDoc, type PerfilRow } from '@/lib/api'
 
 // Topbar no padrão do Obrigô (Layout.tsx: `flex items-center gap-4 bg-marinho-800 px-6 py-2.5 text-white`):
 // à direita, nome do usuário (text-sm font-medium) e escritório (text-xs text-marca-100).
-// Aqui o bloco do usuário abre um menu com a troca de perfil (Atuan / Nauta / MEIs), "Meu perfil" e "Sair".
+// Aqui o bloco do usuário abre só "Meu perfil" e "Sair"; a troca de escritório fica na seta à esquerda.
 // Cada perfil é uma empresa do ERP (tabela empresas) e um escritório no Obrigô (SSO leva o slug).
 type EmpresaPerfil = { id: string; nome: string; slug: string }
 
@@ -110,19 +110,6 @@ export default function Topbar() {
           </button>
           {menu && (
             <div className="absolute right-6 top-14 z-50 w-60 overflow-hidden rounded-md border border-slate-200 bg-white text-slate-700 shadow-xl">
-              {perfis.length > 1 && (
-                <div className="border-b border-slate-100 py-1">
-                  <p className="px-3 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Perfil</p>
-                  {perfis.map(p => (
-                    <button key={p.id} onClick={() => trocarPerfil(p.id)} disabled={!!trocando}
-                      className={`flex w-full items-center gap-2 px-3 py-2 text-sm hover:bg-slate-50 ${p.id === ativo?.id ? 'font-semibold text-slate-900' : ''}`}>
-                      <span className="flex-1 text-left">{p.nome}</span>
-                      {trocando === p.id ? <Loader2 size={14} className="animate-spin text-slate-400" />
-                        : p.id === ativo?.id && <Check size={15} style={{ color: '#F47920' }} />}
-                    </button>
-                  ))}
-                </div>
-              )}
               <button onClick={() => { setMenu(false); setOpen(true) }} className="flex w-full items-center gap-2 px-3 py-2 text-sm hover:bg-slate-50">
                 <User size={15} className="text-slate-400" /> Meu perfil
               </button>

@@ -115,7 +115,7 @@ export default function OnboardingPage() {
   async function confirmarConclusao(valor: number | null, vencimento: string) {
     if (!concluindo) return
     try { await concluirOnboarding(concluindo.id, valor, vencimento); setConcluindo(null); load() }
-    catch { alert('Erro ao concluir.') }
+    catch (e) { alert(e instanceof Error ? e.message : 'Erro ao concluir.') }
   }
 
   const [abrindo, setAbrindo] = useState<string | null>(null)
@@ -157,7 +157,9 @@ export default function OnboardingPage() {
   const ordenados = ordem === 'recentes' ? boardFiltrado
     : ordem === 'antigos' ? [...boardFiltrado].reverse()
     : [...boardFiltrado].sort((a, b) => (progresso(b) - progresso(a)) * (ordem === 'mais' ? 1 : -1))
-  const BTN_VISTA = 'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-semibold'
+  // Sem CNPJ não conclui: a empresa continua em onboarding
+  const temCnpj = (c: OnboardingCliente) => (c.emp_cnpj ?? '').replace(/\D/g, '').length === 14
+  const BTN_VISTA ='flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-semibold'
   const BTN_ON = `${BTN_VISTA} bg-[color:var(--sys-accent)] text-white`
   const BTN_OFF = `${BTN_VISTA} border border-slate-300 bg-white text-slate-500 hover:bg-slate-100`
 
@@ -245,7 +247,10 @@ export default function OnboardingPage() {
                     </td>
                     <td className="px-4 py-2.5">
                       <div className="flex items-center justify-end gap-0.5">
-                        {ehGestor && prontoConcluir && (
+                        {ehGestor && prontoConcluir && !temCnpj(c) && (
+                          <span className="mr-1 text-[11px] font-semibold text-amber-400" title="Informe o CNPJ no cadastro para poder concluir">Falta CNPJ</span>
+                        )}
+                        {ehGestor && prontoConcluir && temCnpj(c) && (
                           <button onClick={() => setConcluindo(c)} title="Concluir onboarding"
                             className="mr-1 inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold text-white"
                             style={{ background: 'linear-gradient(135deg, #22c55e, #16a34a)' }}>
@@ -348,7 +353,13 @@ export default function OnboardingPage() {
                 </div>
 
                 {/* Concluir onboarding — só quando todos os setores concluíram */}
-                {ehGestor && prontoConcluir && (
+                {ehGestor && prontoConcluir && !temCnpj(c) && (
+                  <p className="w-full mb-4 rounded-lg px-3 py-2 text-center text-xs font-semibold text-amber-300"
+                    style={{ background: 'rgba(245,158,11,0.10)', border: '1px solid rgba(245,158,11,0.35)' }}>
+                    Falta o CNPJ — informe no cadastro para concluir o onboarding
+                  </p>
+                )}
+                {ehGestor && prontoConcluir && temCnpj(c) && (
                   <button onClick={() => setConcluindo(c)}
                     className="w-full mb-4 inline-flex items-center justify-center gap-1.5 h-10 rounded-lg text-sm font-bold text-white"
                     style={{ background: 'linear-gradient(135deg, #22c55e, #16a34a)', boxShadow: '0 0 12px rgba(34,197,94,0.4)' }}>

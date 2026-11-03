@@ -60,10 +60,13 @@ export default function Topbar() {
     window.location.reload()
   }
   const sair = async () => { await signOut({ redirect: false }); window.location.href = '/sistema/login' }
+  // Nome curto do escritório no canto esquerdo da barra ("Nauta Contabilidade" → NAUTA)
+  const escritorio = (ativo?.nome ?? 'Atuan Contabilidade').replace(/\s+contabilidade$/i, '').toUpperCase()
 
   return (
     <>
       <header className="hidden lg:flex items-center gap-4 px-6 py-2.5 text-white shrink-0" style={{ background: '#0e2240' }}>
+        <span className="text-lg font-bold tracking-wider" style={{ color: '#ffffff' }}>{escritorio}</span>
         <div className="ml-auto flex items-center gap-4" ref={ref}>
           <button onClick={() => setMenu(m => !m)} className="flex items-center gap-3 rounded px-1 py-0.5 hover:bg-white/10 transition">
             <span className="grid h-8 w-8 place-items-center overflow-hidden rounded-full bg-white/15">

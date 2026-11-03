@@ -62,6 +62,8 @@ export default function Topbar() {
   const sair = async () => { await signOut({ redirect: false }); window.location.href = '/sistema/login' }
   // Escritório ativo no canto esquerdo da barra, com seta para trocar de perfil
   const escritorio = (ativo?.nome ?? 'Atuan Contabilidade').toUpperCase()
+  // Perfil MEI não aparece na troca (empresas MEI foram para a Atuan)
+  const perfisEsc = perfis.filter(p => !/\bmei/i.test(p.nome) && !/mei/i.test(p.slug))
   const [menuEsc, setMenuEsc] = useState(false)
   const refEsc = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -74,14 +76,14 @@ export default function Topbar() {
     <>
       <header className="hidden lg:flex items-center gap-4 px-6 py-2.5 text-white shrink-0" style={{ background: '#0e2240' }}>
         <div className="relative" ref={refEsc}>
-          <button onClick={() => perfis.length > 1 && setMenuEsc(m => !m)}
-            className={`flex items-center gap-2 rounded px-1 py-0.5 transition ${perfis.length > 1 ? 'hover:bg-white/10' : 'cursor-default'}`}>
+          <button onClick={() => perfisEsc.length > 1 && setMenuEsc(m => !m)}
+            className={`flex items-center gap-2 px-1 py-0.5 ${perfisEsc.length > 1 ? '' : 'cursor-default'}`}>
             <span className="text-lg font-bold tracking-wider" style={{ color: '#ffffff' }}>{escritorio}</span>
-            {perfis.length > 1 && <ChevronDown size={18} style={{ color: '#F8B07A' }} />}
+            {perfisEsc.length > 1 && <ChevronDown size={18} style={{ color: '#F8B07A' }} />}
           </button>
           {menuEsc && (
             <div className="absolute left-0 top-10 z-50 w-64 overflow-hidden rounded-md border border-slate-200 bg-white py-1 text-slate-700 shadow-xl">
-              {perfis.map(p => (
+              {perfisEsc.map(p => (
                 <button key={p.id} onClick={() => trocarPerfil(p.id)} disabled={!!trocando}
                   className={`flex w-full items-center gap-2 px-3 py-2 text-sm hover:bg-slate-50 ${p.id === ativo?.id ? 'font-semibold text-slate-900' : ''}`}>
                   <span className="flex-1 text-left uppercase">{p.nome}</span>

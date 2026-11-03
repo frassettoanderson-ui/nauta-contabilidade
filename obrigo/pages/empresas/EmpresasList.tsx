@@ -132,6 +132,7 @@ export default function EmpresasList() {
     if (contabilidade) qs.set('contabilidade', contabilidade);
     if (motivoUrl) { qs.set('motivoId', motivoUrl); qs.set('status', 'todos'); }
     if (onboardingMode) { qs.set('somenteOnboarding', '1'); qs.set('status', 'todos'); }
+    else qs.set('semMei', '1'); // MEIs aparecem só no menu MEI
     return qs.toString();
   }
   // scroll infinito: carrega mais empresas ao rolar
@@ -180,6 +181,7 @@ export default function EmpresasList() {
     if (contabilidade) qs.set('contabilidade', contabilidade);
     if (motivoUrl) { qs.set('motivoId', motivoUrl); qs.set('status', 'todos'); }
     if (onboardingMode) { qs.set('somenteOnboarding', '1'); qs.set('status', 'todos'); }
+    else qs.set('semMei', '1'); // MEIs aparecem só no menu MEI
     const todas = await api.get<Pagina>(`/empresas?${qs}`);
     return todas.items.map((e) => e.id);
   }

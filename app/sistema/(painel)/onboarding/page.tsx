@@ -4,7 +4,6 @@ import { useEffect, useState, useCallback, useRef } from 'react'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import { Loader2, Check, CheckCircle2, Link2, Rocket, MessageCircle, Pencil, ClipboardCheck, X, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Copy, ExternalLink, Clock, LayoutGrid, List as ListIcon, Eye, EyeOff, Search } from 'lucide-react'
-import Link from 'next/link'
 import { getOnboardingBoard, setOnboardingCheck, concluirOnboarding, gerarLinkCadastro, abrirFichaObrigo, type OnboardingCliente } from '@/lib/api'
 import { SETORES, itensDoSetor, podeEditarSetor, checksEfetivos, setorConcluido, setorItensCompletos, tudoConcluido, doneKey, ITEM_CADASTRO, type SetorId } from '@/lib/onboarding-checklist'
 import { ONBOARDING_CATEGORIAS } from '@/lib/onboarding'
@@ -36,6 +35,10 @@ export default function OnboardingPage() {
   const [ordem, setOrdemState] = useState<string>('recentes')
   useEffect(() => { try { const v = localStorage.getItem('onb_ordem'); if (v) setOrdemState(v) } catch { /* sem storage */ } }, [])
   const setOrdem = (v: string) => { setOrdemState(v); try { localStorage.setItem('onb_ordem', v) } catch { /* sem storage */ } }
+  // Visão Kanban (cards) ou Lista (tabela própria do onboarding, mesmos clientes do board). Lembra a escolha.
+  const [vista, setVistaState] = useState<'kanban' | 'lista'>('kanban')
+  useEffect(() => { try { if (localStorage.getItem('onb_vista') === 'lista') setVistaState('lista') } catch { /* sem storage */ } }, [])
+  const setVista = (v: 'kanban' | 'lista') => { setVistaState(v); try { localStorage.setItem('onb_vista', v) } catch { /* sem storage */ } }
   const progresso = (c: OnboardingCliente) => {
     const ck = checksEfetivos(c.checks, c.cadastro_completo)
     const todos = SETORES.flatMap(s => itensDoSetor(s.id, c.onboarding_categoria ?? ''))
@@ -151,6 +154,12 @@ export default function OnboardingPage() {
   const boardFiltrado = (board ?? []).filter(c => !termo
     || semAcento(`${c.emp_nome ?? ''} ${c.nome ?? ''}`).includes(termo)
     || (termo.replace(/D/g, '').length >= 3 && (c.emp_cnpj ?? '').replace(/D/g, '').includes(termo.replace(/D/g, ''))))
+  const ordenados = ordem === 'recentes' ? boardFiltrado
+    : ordem === 'antigos' ? [...boardFiltrado].reverse()
+    : [...boardFiltrado].sort((a, b) => (progresso(b) - progresso(a)) * (ordem === 'mais' ? 1 : -1))
+  const BTN_VISTA = 'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-semibold'
+  const BTN_ON = `${BTN_VISTA} bg-[color:var(--sys-accent)] text-white`
+  const BTN_OFF = `${BTN_VISTA} border border-slate-300 bg-white text-slate-500 hover:bg-slate-100`
 
   return (
     <div className="p-6 lg:p-8">
@@ -161,7 +170,7 @@ export default function OnboardingPage() {
           </h1>
           <p className="text-gray-500 text-sm mb-6">Clientes em processo. Marque os itens do seu setor conforme conclui.</p>
         </div>
-        {/* Ordenação + alternador Kanban / Lista (Lista = mesma tela de Empresas, só onboarding) */}
+        {/* Busca + ordenação + alternador Kanban / Lista */}
         <div className="flex items-center gap-1.5 shrink-0">
           <div className="relative mr-1.5">
             <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -175,12 +184,12 @@ export default function OnboardingPage() {
             <option value="mais">Mais processos finalizados</option>
             <option value="menos">Menos processos finalizados</option>
           </select>
-          <button className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-semibold bg-[color:var(--sys-accent)] text-white" title="Ver em Kanban">
+          <button onClick={() => setVista('kanban')} className={vista === 'kanban' ? BTN_ON : BTN_OFF} title="Ver em Kanban">
             <LayoutGrid size={15} /> Kanban
           </button>
-          <Link href="/sistema/obrigo/empresas?onboarding=1" className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-semibold border border-slate-300 bg-white text-slate-500 hover:bg-slate-100" title="Ver em lista">
+          <button onClick={() => setVista('lista')} className={vista === 'lista' ? BTN_ON : BTN_OFF} title="Ver em lista">
             <ListIcon size={15} /> Lista
-          </Link>
+          </button>
         </div>
       </div>
 
@@ -190,9 +199,79 @@ export default function OnboardingPage() {
         <div className="rounded-2xl p-10 text-center" style={{ background: 'var(--sys-surface)', border: '1px solid var(--sys-border)' }}>
           <p className="text-gray-400 text-sm">Nenhum cliente em onboarding no momento.</p>
         </div>
+      ) : vista === 'lista' ? (
+        <div className="overflow-x-auto rounded-2xl" style={{ background: 'var(--sys-surface)', border: '1px solid var(--sys-border)' }}>
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-[11px] uppercase tracking-wide text-gray-500" style={{ borderBottom: '1px solid var(--sys-border)' }}>
+                <th className="px-4 py-3">Empresa</th>
+                <th className="px-4 py-3">CNPJ</th>
+                <th className="px-4 py-3">Categoria</th>
+                <th className="px-4 py-3">Andamento</th>
+                <th className="px-4 py-3">Setores pendentes</th>
+                <th className="px-4 py-3 text-right">Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ordenados.length === 0 && (
+                <tr><td colSpan={6} className="px-4 py-10 text-center text-gray-500">Nenhum cliente encontrado para "{busca}".</td></tr>
+              )}
+              {ordenados.map(c => {
+                const cat = c.onboarding_categoria ?? ''
+                const checks = checksEfetivos(c.checks, c.cadastro_completo)
+                const todos = SETORES.flatMap(s => itensDoSetor(s.id, cat))
+                const feitos = todos.filter(i => checks.includes(i.key)).length
+                const pct = todos.length ? Math.round((feitos / todos.length) * 100) : 0
+                const pendentes = SETORES.filter(s => itensDoSetor(s.id, cat).length > 0 && !setorConcluido(s.id as SetorId, checks))
+                const prontoConcluir = tudoConcluido(cat, checks)
+                return (
+                  <tr key={c.id} style={{ borderBottom: '1px solid var(--sys-surface-4)' }}>
+                    <td className="px-4 py-2.5">
+                      <p className="text-white font-semibold leading-tight">{c.emp_nome || c.nome}</p>
+                      {c.emp_nome && <p className="text-[11px] text-gray-500 leading-tight">{c.nome}</p>}
+                    </td>
+                    <td className="px-4 py-2.5 font-mono text-xs text-gray-400 whitespace-nowrap">{c.emp_cnpj || '—'}</td>
+                    <td className="px-4 py-2.5 text-xs text-[color:var(--sys-accent)]">{catLabel(c.onboarding_categoria)}</td>
+                    <td className="px-4 py-2.5">
+                      <div className="flex items-center gap-2">
+                        <div className="h-1.5 w-24 rounded-full" style={{ background: 'var(--sys-surface-4)' }}>
+                          <div className="h-1.5 rounded-full" style={{ width: `${pct}%`, background: prontoConcluir ? '#22c55e' : '#F47920' }} />
+                        </div>
+                        <span className="text-[11px] text-gray-400 whitespace-nowrap">{feitos}/{todos.length}</span>
+                      </div>
+                    </td>
+                    <td className="px-4 py-2.5 text-xs text-gray-400">
+                      {prontoConcluir ? <span className="text-[#22c55e] font-semibold">Todos concluídos</span> : pendentes.map(s => s.label).join(', ') || '—'}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <div className="flex items-center justify-end gap-0.5">
+                        {ehGestor && prontoConcluir && (
+                          <button onClick={() => setConcluindo(c)} title="Concluir onboarding"
+                            className="mr-1 inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold text-white"
+                            style={{ background: 'linear-gradient(135deg, #22c55e, #16a34a)' }}>
+                            <CheckCircle2 size={12} /> Concluir
+                          </button>
+                        )}
+                        <a title="WhatsApp" href={waLink(c.whatsapp)} target="_blank" rel="noopener noreferrer"
+                          className="w-7 h-7 rounded-lg flex items-center justify-center transition-colors hover:bg-green-500/15" style={{ color: '#25D366' }}>
+                          <MessageCircle size={15} />
+                        </a>
+                        <MiniBtn title="Editar lead" onClick={() => setEditId(c.id)}><Pencil size={14} /></MiniBtn>
+                        <MiniBtn title="Anotações do cliente" onClick={() => setAnotacoesLead({ id: c.id, nome: c.emp_nome || c.nome })} color="var(--sys-accent)"><Clock size={14} /></MiniBtn>
+                        <MiniBtn title="Cadastro (Obrigô)" onClick={() => abrirCadastro(c)} color="#22c55e">
+                          {abrindo === c.id ? <Loader2 size={15} className="animate-spin" /> : <ClipboardCheck size={15} />}
+                        </MiniBtn>
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
       ) : (
         <>
-        {setas?.rola && ([['esq', -1, setas.esq, { left: setas.l }], ['dir', 1, setas.dir, { right: setas.r }]] as const).map(([lado, sentido, ativo, pos]) => (
+        {setas?.rola &&([['esq', -1, setas.esq, { left: setas.l }], ['dir', 1, setas.dir, { right: setas.r }]] as const).map(([lado, sentido, ativo, pos]) => (
           <button key={lado} onClick={() => moverCard(sentido)} disabled={!ativo} title={sentido < 0 ? 'Card anterior' : 'Próximo card'}
             className="w-11 h-11 rounded-full shadow-lg flex items-center justify-center transition-opacity disabled:opacity-25 disabled:cursor-default"
             style={{ position: 'fixed', top: '50%', transform: 'translateY(-50%)', zIndex: 30, background: '#F47920', color: '#fff', ...pos }}>
@@ -203,10 +282,7 @@ export default function OnboardingPage() {
           {boardFiltrado.length === 0 && (
             <p className="w-full py-10 text-center text-sm text-gray-500">Nenhum cliente encontrado para "{busca}".</p>
           )}
-          {(ordem === 'recentes' ? boardFiltrado
-            : ordem === 'antigos' ? [...boardFiltrado].reverse()
-            : [...boardFiltrado].sort((a, b) => (progresso(b) - progresso(a)) * (ordem === 'mais' ? 1 : -1))
-          ).map(c => {
+          {ordenados.map(c => {
             const cat = c.onboarding_categoria ?? ''
             const checks = checksEfetivos(c.checks, c.cadastro_completo)
             // Setores que pertencem ao usuário (gerente/admin = todos)

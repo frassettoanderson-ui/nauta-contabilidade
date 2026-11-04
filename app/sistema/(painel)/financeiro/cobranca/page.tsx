@@ -57,7 +57,7 @@ export default function FinanceiroPage() {
   // Popup de cobrança: um cliente (row) ou todos ('todos')
   const [cobrar, setCobrar] = useState<Row | 'todos' | null>(null)
   // Abas: Atuan (em atraso, cobrança automática/manual) e Nauta Contabilidade (todos os clientes, só baixa manual)
-  const [aba, setAba] = useState<'atuan' | 'nauta'>('atuan')
+  const [aba, setAba] = useState<'atuan' | 'avencer' | 'nauta'>('atuan')
 
   const load = useCallback(() => {
     listFinanceiro().then(setRows).catch(() => setRows([]))
@@ -110,6 +110,14 @@ export default function FinanceiroPage() {
   const emAtraso = (r: Row) => (aba === 'nauta' ? ehNauta(r) : atrasado(r) && !ehNauta(r))
   const qtdAtuan = base.filter(r => atrasado(r) && !ehNauta(r)).length
   const qtdNauta = base.filter(ehNauta).length
+  // Boletos do mês ainda a vencer (Asaas, pendentes) — aba "Vencem em <mês>"
+  type Boleto = { vencimento: string; valor: number; status: string; link: string | null }
+  const boleto = (r: Row) => (r.boleto_mes ?? null) as Boleto | null
+  const aVencer = (r: Row) => !ehNauta(r) && boleto(r)?.status === 'PENDING'
+  const listaAVencer = base.filter(aVencer)
+    .filter(r => !busca.trim() || [r.emp_nome, r.responsavel, r.lead_nome].some(v => s(v).toLowerCase().includes(busca.toLowerCase())))
+    .sort((a, b) => s(boleto(a)?.vencimento).localeCompare(s(boleto(b)?.vencimento)))
+  const mesNome = format(new Date(), 'MMMM', { locale: ptBR })
   // "Em aberto" = honorário × meses em atraso (soma o que está devendo, não só 1 mês).
   const totalEmAberto = base.filter(r => emAtraso(r) && atrasado(r)).reduce((s2, r) => s2 + Number(r.valor_honorario || 0) * Math.max(1, Number(r.meses_atraso || 1)), 0)
   const filtered = base.filter(r => {
@@ -149,7 +157,7 @@ export default function FinanceiroPage() {
       <div className="flex items-center justify-between mb-5 gap-4 flex-wrap">
         <div>
           <h1 className="text-2xl font-black text-white flex items-center gap-2" style={{ letterSpacing: '-0.02em' }}><AlertTriangle size={22} className="text-[#f87171]" /> Cobrança</h1>
-          <p className="text-gray-500 text-sm mt-0.5">{rows === null ? 'Carregando...' : `${filtered.length} cliente(s) ${aba === 'nauta' ? 'da Nauta Contabilidade' : 'em atraso'} · R$ ${totalEmAberto.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} em aberto`}</p>
+          <p className="text-gray-500 text-sm mt-0.5">{rows === null ? 'Carregando...' : aba === 'avencer' ? `${listaAVencer.length} boleto(s) de honorário a vencer em ${mesNome}` : `${filtered.length} cliente(s) ${aba === 'nauta' ? 'da Nauta Contabilidade' : 'em atraso'} · R$ ${totalEmAberto.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} em aberto`}</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           {aba === 'atuan' && envios?.whats && (() => {
@@ -185,7 +193,7 @@ export default function FinanceiroPage() {
 
       {/* Abas por escritório */}
       <div className="flex items-end gap-1 mb-5 border-b" style={{ borderColor: 'var(--sys-border)' }}>
-        {([['atuan', 'Atuan', qtdAtuan], ['nauta', 'Nauta Contabilidade', qtdNauta]] as const).map(([id, label, n]) => (
+        {([['atuan', 'Atuan', qtdAtuan], ['avencer', `Vencem em ${mesNome}`, base.filter(aVencer).length], ['nauta', 'Nauta Contabilidade', qtdNauta]] as const).map(([id, label, n]) => (
           <button key={id} onClick={() => setAba(id)}
             className="px-4 py-2.5 text-sm font-bold -mb-px border-b-2 transition-colors"
             style={{ borderColor: aba === id ? '#F47920' : 'transparent', color: aba === id ? '#F47920' : '#64748b' }}>
@@ -199,6 +207,43 @@ export default function FinanceiroPage() {
 
       {rows === null ? (
         <div className="flex justify-center py-20"><Loader2 size={24} className="animate-spin text-[color:var(--sys-accent)]" /></div>
+      ) : aba === 'avencer' ? (
+        listaAVencer.length === 0 ? (
+          <div className="text-center py-20 text-gray-600"><p className="text-sm">Nenhum boleto de honorário a vencer em {mesNome}.</p></div>
+        ) : (
+          <div className="rounded-2xl overflow-x-auto" style={{ border: '1px solid var(--sys-border)', background: 'var(--sys-surface)' }}>
+            <p className="px-4 pt-3 text-xs text-gray-500">
+              {listaAVencer.length} boleto(s) · {money(listaAVencer.reduce((t, r) => t + (boleto(r)?.valor ?? 0), 0))} a vencer em {mesNome} (Asaas)
+            </p>
+            <table className="w-full text-sm whitespace-nowrap">
+              <thead>
+                <tr style={{ borderBottom: '1px solid var(--sys-border)' }}>
+                  {['Empresa', 'Responsável', 'Valor', 'Vencimento', 'Boleto'].map(h => (
+                    <th key={h} className="text-left text-[11px] font-bold uppercase tracking-wide text-gray-500 px-4 py-3">{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {listaAVencer.map(r => {
+                  const b = boleto(r)!
+                  return (
+                    <tr key={s(r.lead_id)} style={{ borderBottom: '1px solid var(--sys-surface-4)' }}>
+                      <td className="px-4 py-3 text-white font-semibold">{s(r.emp_nome) || s(r.lead_nome)}</td>
+                      <td className="px-4 py-3 text-gray-400">{s(r.responsavel) || '—'}</td>
+                      <td className="px-4 py-3 text-gray-200">{money(b.valor)}</td>
+                      <td className="px-4 py-3 text-gray-200">{dataBR(b.vencimento)}</td>
+                      <td className="px-4 py-3">
+                        {b.link
+                          ? <a href={b.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-bold text-[color:var(--sys-accent)] hover:underline"><ExternalLink size={13} /> Ver boleto</a>
+                          : <span className="text-xs text-gray-500">sem link</span>}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )
       ) : filtered.length === 0 ? (
         <div className="text-center py-20 text-gray-600">
           <DollarSign size={32} className="mx-auto mb-3 opacity-40" />

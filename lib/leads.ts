@@ -365,6 +365,16 @@ export async function listFinanceiro(empresaId: string, competencia?: string) {
   const prazoByLead: Record<string, string> = {}
   for (const e of ev.rows) prazoByLead[e.lead_id] = e.prazo_pagamento
 
+  // Boleto de honorário (Asaas) com vencimento na competência — aparece na Cobrança como "Vencem em <mês>"
+  const bol = await pool.query(
+    `SELECT DISTINCT ON (lead_id) lead_id, to_char(vencimento, 'YYYY-MM-DD') AS vencimento, valor, status, invoice_url, bank_slip_url
+       FROM financeiro_cobrancas
+      WHERE lead_id = ANY($1) AND competencia = $2::date AND status <> 'DELETED' AND COALESCE(tipo, 'honorario') = 'honorario'
+      ORDER BY lead_id, criado_em DESC`, [ids, `${compAtual}-01`]
+  )
+  const boletoByLead: Record<string, unknown> = {}
+  for (const b of bol.rows) boletoByLead[b.lead_id] = { vencimento: b.vencimento, valor: Number(b.valor || 0), status: b.status, link: b.invoice_url || b.bank_slip_url || null }
+
   const [cy, cm] = compAtual.split('-').map(Number)
   const selStart = new Date(cy, cm - 1, 1)
   const hoje0 = new Date(); hoje0.setHours(0, 0, 0, 0)
@@ -397,6 +407,7 @@ export async function listFinanceiro(empresaId: string, competencia?: string) {
       pago_mes: recebidoMes,           // caixa recebido no mês (inclui atrasados quitados agora)
       pago_competencia: pagoCompetencia,
       em_aberto_mes: emAbertoMes,
+      boleto_mes: boletoByLead[r.lead_id] ?? null, // { vencimento, valor, status, link } do Asaas
     }
   }).filter(r => r.fatura_mes) // só clientes que faturam na competência selecionada
 }

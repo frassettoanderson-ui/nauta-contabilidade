@@ -28,7 +28,7 @@ interface Pagina {
   total: number;
 }
 
-interface ChipF { kind: 'status' | 'grupo' | 'tag' | 'departamento' | 'contabilidade'; valor: string; label: string }
+interface ChipF { kind: 'status' | 'grupo' | 'tag' | 'departamento' | 'contabilidade' | 'fase'; valor: string; label: string }
 
 type OrdenarCampo = 'razao' | 'fantasia' | 'socio' | 'cnpj' | 'cidade' | 'uf' | 'regime' | 'cadastro';
 const CAMPO_ORDEM: Record<OrdenarCampo, keyof EmpresaLista> = {
@@ -87,6 +87,7 @@ export default function EmpresasList() {
   // Popup "Cadastrar Cobrança" (copia a mensagem 🧾 NOVA COBRANÇA p/ o WhatsApp)
   const [cobrancaEmp, setCobrancaEmp] = useState<EmpresaLista | null>(null);
   const [contabilidade, setContabilidade] = useState<'' | 'atuan' | 'nauta'>('');
+  const [fase, setFase] = useState<'' | 'onboarding' | 'concluido'>(''); // filtro: em onboarding x concluído
   const [ordenar, setOrdenar] = useState<OrdenarCampo>('razao');
   const [dir, setDir] = useState<'asc' | 'desc'>('asc');
   // painel inline expandido na linha (comentarios/tarefas/contatos/responsaveis)
@@ -130,13 +131,14 @@ export default function EmpresasList() {
     if (departamentoId) qs.set('departamentoId', departamentoId);
     if (grupoId) qs.set('grupoId', grupoId);
     if (contabilidade) qs.set('contabilidade', contabilidade);
+    if (fase) qs.set('fase', fase);
     if (motivoUrl) { qs.set('motivoId', motivoUrl); qs.set('status', 'todos'); }
     if (onboardingMode) { qs.set('somenteOnboarding', '1'); qs.set('status', 'todos'); }
     else qs.set('semMei', '1'); // MEIs aparecem só no menu MEI
     return qs.toString();
   }
   // scroll infinito: carrega mais empresas ao rolar
-  const lista = useScrollInfinito<EmpresaLista>((p) => api.get<Pagina>(`/empresas?${montarQs(p)}`), [buscaDeb, status, tagId, departamentoId, grupoId, contabilidade, motivoUrl, refresh]);
+  const lista = useScrollInfinito<EmpresaLista>((p) => api.get<Pagina>(`/empresas?${montarQs(p)}`), [buscaDeb, status, tagId, departamentoId, grupoId, contabilidade, fase, motivoUrl, refresh]);
   const loading = lista.loading;
   const items = lista.items;
   const itensOrdenados = useMemo(() => {
@@ -173,17 +175,43 @@ export default function EmpresasList() {
     finally { setReabrindoId(null); }
   }
 
-  async function idsListados(): Promise<string[]> {
+  async function listadas(): Promise<EmpresaLista[]> {
     const qs = new URLSearchParams({ page: '1', limit: '10000', status });
     if (busca.trim()) qs.set('busca', busca.trim());
     if (tagId) qs.set('tagId', tagId);
     if (departamentoId) qs.set('departamentoId', departamentoId);
     if (contabilidade) qs.set('contabilidade', contabilidade);
+    if (fase) qs.set('fase', fase);
     if (motivoUrl) { qs.set('motivoId', motivoUrl); qs.set('status', 'todos'); }
     if (onboardingMode) { qs.set('somenteOnboarding', '1'); qs.set('status', 'todos'); }
     else qs.set('semMei', '1'); // MEIs aparecem só no menu MEI
     const todas = await api.get<Pagina>(`/empresas?${qs}`);
-    return todas.items.map((e) => e.id);
+    return todas.items;
+  }
+  async function idsListados(): Promise<string[]> {
+    return (await listadas()).map((e) => e.id);
+  }
+
+  // Consulta de Optantes do Simples Nacional/SIMEI das empresas listadas (com CNPJ), uma por vez com pausa
+  const [optantes, setOptantes] = useState<{ feito: number; total: number } | null>(null);
+  async function atualizarOptantes() {
+    try {
+      const alvo = (await listadas()).filter((e) => (e.cnpj ?? '').replace(/\D/g, '').length === 14);
+      if (!alvo.length) return toast('erro', 'Nenhuma empresa listada com CNPJ.');
+      if (!confirm(`Consultar Optantes do Simples Nacional de ${alvo.length} empresa(s) listada(s)? Leva cerca de ${Math.ceil(alvo.length * 2.5 / 60)} min.`)) return;
+      let opt = 0, falhas = 0;
+      setOptantes({ feito: 0, total: alvo.length });
+      for (let i = 0; i < alvo.length; i++) {
+        try {
+          const r = await api.post<{ simplesOptante: string | null }>(`/sitfiscal/receita/${alvo[i].id}`);
+          if (r.simplesOptante === 'sim') opt++;
+        } catch { falhas++; }
+        setOptantes({ feito: i + 1, total: alvo.length });
+        await new Promise((ok) => setTimeout(ok, 2000));
+      }
+      toast('ok', `Optantes do Simples: ${alvo.length - falhas} consultada(s), ${opt} optante(s)${falhas ? `, ${falhas} sem resposta` : ''}.`);
+    } catch (e) { toast('erro', e instanceof ApiError ? e.message : 'Erro na consulta de optantes.'); }
+    finally { setOptantes(null); setRefresh((r) => r + 1); }
   }
 
   async function adicionarTags() {
@@ -220,6 +248,7 @@ export default function EmpresasList() {
     if (c.kind === 'tag') setTagId(c.valor);
     if (c.kind === 'departamento') setDepartamentoId(c.valor);
     if (c.kind === 'contabilidade') setContabilidade(c.valor as 'atuan' | 'nauta');
+    if (c.kind === 'fase') setFase(c.valor as 'onboarding' | 'concluido');
     setComboTxt(''); setComboAberto(false);
   }
   function removeChip(c: ChipF) {
@@ -229,6 +258,7 @@ export default function EmpresasList() {
     if (c.kind === 'tag') setTagId('');
     if (c.kind === 'departamento') setDepartamentoId('');
     if (c.kind === 'contabilidade') setContabilidade('');
+    if (c.kind === 'fase') setFase('');
   }
 
   async function excluirEmpresa(id: string, razao: string) {
@@ -252,6 +282,10 @@ export default function EmpresasList() {
     { valor: 'atuan', label: 'Atuan' },
     { valor: 'nauta', label: 'Nauta Contabilidade' },
   ] as const).filter((o) => o.label.toLowerCase().includes(tq) || 'contabilidade'.includes(tq));
+  const optsFase = (onboardingMode ? [] : [
+    { valor: 'onboarding', label: 'Em onboarding' },
+    { valor: 'concluido', label: 'Onboarding concluído' },
+  ]).filter((o) => o.label.toLowerCase().includes(tq) || 'onboarding'.includes(tq));
   const optsGrupos = grupos.filter((g) => g.nome.toLowerCase().includes(tq));
   const optsTags = tags.filter((t) => t.nome.toLowerCase().includes(tq));
   const optsDeptos = departamentos.filter((d) => d.nome.toLowerCase().includes(tq));
@@ -292,6 +326,7 @@ export default function EmpresasList() {
         </div>
 
         <button className="flex items-center gap-2 rounded bg-status-ok px-4 py-2 text-sm font-medium text-white hover:bg-emerald-600"><Search size={16} /> Filtrar</button>
+        {podeEditar && <button title="Consultar Optantes do Simples Nacional / SIMEI das empresas listadas" onClick={atualizarOptantes} disabled={!!optantes} className="flex items-center gap-2 rounded bg-roxo-400 px-4 py-2 text-sm font-medium text-white hover:bg-roxo-500 disabled:opacity-80">{optantes ? <><Loader2 size={16} className="animate-spin" /> Simples {optantes.feito}/{optantes.total}</> : <><Search size={16} /> Optantes Simples</>}</button>}
         {podeEditar && <button title="Reconsultar a Receita e atualizar os dados cadastrais (CNPJ)" onClick={() => setAtualizarAberto(true)} className="flex items-center gap-2 rounded bg-status-info px-4 py-2 text-sm font-medium text-white hover:opacity-90"><RefreshCw size={16} /> Atualizar</button>}
         {podeCriar && !onboardingMode && <button onClick={() => navigate('/empresas/nova')} className="flex items-center gap-2 rounded bg-marca-500 px-4 py-2 text-sm font-medium text-white hover:bg-marca-600"><Plus size={16} /> Nova empresa</button>}
       </div>
@@ -428,6 +463,10 @@ export default function EmpresasList() {
               {optsContab.map((o) => (
                 <button key={o.valor} onMouseDown={() => addChip({ kind: 'contabilidade', valor: o.valor, label: `Contabilidade: ${o.label}` })} className="block w-full px-3 py-1.5 text-left text-[13px] hover:bg-marca-50">{o.label}</button>
               ))}
+              {optsFase.length > 0 && <div className="px-3 py-1 text-[11px] font-semibold text-slate-400">Filtrar por Onboarding</div>}
+              {optsFase.map((o) => (
+                <button key={o.valor} onMouseDown={() => addChip({ kind: 'fase', valor: o.valor, label: o.label })} className="block w-full px-3 py-1.5 text-left text-[13px] hover:bg-marca-50">{o.label}</button>
+              ))}
               {optsGrupos.length > 0 && <div className="px-3 py-1 text-[11px] font-semibold text-slate-400">Filtrar por grupos de empresa</div>}
               {optsGrupos.map((g) => (
                 <button key={g.id} onMouseDown={() => addChip({ kind: 'grupo', valor: g.id, label: `Grupo: ${g.nome}` })} className="block w-full px-3 py-1.5 text-left text-[13px] hover:bg-marca-50">Grupo: {g.nome}</button>
@@ -440,7 +479,7 @@ export default function EmpresasList() {
               {optsDeptos.map((d) => (
                 <button key={d.id} onMouseDown={() => addChip({ kind: 'departamento', valor: d.id, label: `Depto: ${d.nome}` })} className="block w-full px-3 py-1.5 text-left text-[13px] hover:bg-marca-50">Depto: {d.nome}</button>
               ))}
-              {optsStatus.length + optsContab.length + optsGrupos.length + optsTags.length + optsDeptos.length === 0 && (
+              {optsStatus.length + optsContab.length + optsFase.length + optsGrupos.length + optsTags.length + optsDeptos.length === 0 && (
                 <div className="px-3 py-2 text-[12px] text-slate-400">Nenhum filtro encontrado.</div>
               )}
             </div>
@@ -533,7 +572,7 @@ export default function EmpresasList() {
                       <button title="Responsaveis pelos departamentos" onClick={() => togglePainel(e.id, 'resp')} className={`hover:opacity-70 ${expandido?.id === e.id && expandido.painel === 'resp' ? 'text-marca-600 ring-2 ring-marca-600/40 rounded' : 'text-marca-600'}`}><Network size={15} /></button>
                       <button title="Imprimir ficha (PDF)" onClick={() => imprimirFicha(e)} disabled={imprimindoId === e.id} className="text-slate-500 hover:opacity-70 disabled:opacity-50">{imprimindoId === e.id ? <Loader2 size={15} className="animate-spin" /> : <Printer size={15} />}</button>
                       {e.nautaLeadId && <button title="Cadastrar Cobrança (copia a mensagem p/ o WhatsApp)" onClick={() => setCobrancaEmp(e)} className="text-status-ok hover:opacity-70"><Receipt size={15} /></button>}
-                      {!onboardingMode && <button title="Devolver ao Onboarding" onClick={() => reabrirOnboarding(e)} disabled={reabrindoId === e.id} className="text-marca-500 hover:opacity-70 disabled:opacity-50">{reabrindoId === e.id ? <Loader2 size={15} className="animate-spin" /> : <Rocket size={15} />}</button>}
+                      {!onboardingMode && e.onboardingConcluido !== false && <button title="Devolver ao Onboarding" onClick={() => reabrirOnboarding(e)} disabled={reabrindoId === e.id} className="text-marca-500 hover:opacity-70 disabled:opacity-50">{reabrindoId === e.id ? <Loader2 size={15} className="animate-spin" /> : <Rocket size={15} />}</button>}
                     </div>
                   </td>
                 </tr>

@@ -136,7 +136,9 @@ export default function FinanceiroPage() {
   // Boletos do mês ainda a vencer (Asaas, pendentes) — aba "Vencem em <mês>"
   type Boleto = { id?: string; vencimento: string; valor: number; status: string; link: string | null }
   const boleto = (r: Row) => (r.boleto_mes ?? null) as Boleto | null
-  const aVencer = (r: Row) => !ehNauta(r) && boleto(r)?.status === 'PENDING'
+  // Quem tem honorário vencido fica só em "Vencidos"; boleto com vencimento já passado também não entra
+  const hojeISO = format(new Date(), 'yyyy-MM-dd')
+  const aVencer = (r: Row) => !ehNauta(r) && !atrasado(r) && boleto(r)?.status === 'PENDING' && s(boleto(r)?.vencimento) >= hojeISO
   const listaAVencer = base.filter(aVencer)
     .filter(r => !busca.trim() || [r.emp_nome, r.responsavel, r.lead_nome].some(v => s(v).toLowerCase().includes(busca.toLowerCase())))
     .sort((a, b) => s(boleto(a)?.vencimento).localeCompare(s(boleto(b)?.vencimento)))

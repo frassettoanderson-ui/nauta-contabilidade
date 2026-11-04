@@ -212,6 +212,23 @@ export default function EmpresaFicha() {
     }
   }
 
+  // Consulta de optantes (Simples Nacional / SIMEI) pelo CNPJ: grava opção, desde e saída na ficha.
+  const [consultandoSimples, setConsultandoSimples] = useState(false);
+  async function consultarSimples() {
+    if (!empresa) return;
+    setConsultandoSimples(true);
+    try {
+      const r = await api.post<{ simplesOptante: string | null; simeiOptante: string | null; simplesDesde?: string | null }>(`/sitfiscal/receita/${empresa.id}`);
+      await recarregar();
+      const sn = r.simplesOptante === 'sim' ? `optante do Simples${r.simplesDesde ? ` desde ${r.simplesDesde}` : ''}` : r.simplesOptante === 'nao' ? 'não optante do Simples' : 'Simples sem resposta';
+      toast('ok', `Consulta de optantes: ${sn}${r.simeiOptante === 'sim' ? ' · SIMEI (MEI)' : ''}.`);
+    } catch (e) {
+      toast('erro', e instanceof ApiError ? e.message : 'Não foi possível consultar os optantes do Simples.');
+    } finally {
+      setConsultandoSimples(false);
+    }
+  }
+
   // Volta para a tela anterior (lista de Empresas OU lista de Onboarding, conforme de onde veio).
   function voltar() {
     if (typeof window !== 'undefined' && window.history.length > 1) navigate(-1);
@@ -251,9 +268,16 @@ export default function EmpresaFicha() {
         <div>
           <div className="flex items-center gap-2"><label className={LBL}>CNPJ / CPF / CAEPF</label>
             {podeEditar && <button title={cnpjDesbloqueado ? 'Bloquear campo do CNPJ' : 'Desbloquear campo do CNPJ'} onClick={() => setCnpjDesbloqueado((v) => !v)}>{cnpjDesbloqueado ? <Unlock size={14} className="text-status-ok" /> : <Lock size={14} className="text-amber-500" />}</button>}
-            {podeEditar && <button title="Atualizar dados pela Receita (CNPJ)" onClick={atualizarCnpj} disabled={atualizandoCnpj} className="text-marca-500 hover:text-marca-700 disabled:opacity-50">{atualizandoCnpj ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}</button>}
+            {podeEditar && <button title="Atualizar dados pelo Cartão CNPJ (Receita)" onClick={atualizarCnpj} disabled={atualizandoCnpj} className="text-marca-500 hover:text-marca-700 disabled:opacity-50">{atualizandoCnpj ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}</button>}
+            {podeEditar && <button title="Consultar Optantes do Simples Nacional / SIMEI" onClick={consultarSimples} disabled={consultandoSimples} className="flex items-center gap-0.5 rounded border border-marca-200 px-1 text-[10px] font-bold leading-4 text-marca-600 hover:bg-marca-50 disabled:opacity-50">{consultandoSimples ? <Loader2 size={11} className="animate-spin" /> : <Search size={11} />}SN</button>}
           </div>
           <input className={`${INP} ${cnpjDesbloqueado ? '' : 'bg-slate-100'}`} value={cnpjDesbloqueado ? cnpjValor : cnpjFmt} readOnly={!cnpjDesbloqueado} onChange={(e) => setCnpjValor(e.target.value)} placeholder="Sem identificador" />
+          {(() => {
+            const sx = empresa as unknown as { simplesOptante?: string | null; simplesDesde?: string | null; simplesSaida?: string | null; simeiOptante?: string | null; simeiDesde?: string | null };
+            if (!sx.simplesOptante && !sx.simeiOptante) return null;
+            const sn = sx.simplesOptante === 'sim' ? `Optante do Simples${sx.simplesDesde ? ` desde ${sx.simplesDesde}` : ''}` : `Não optante do Simples${sx.simplesSaida ? ` (saiu em ${sx.simplesSaida})` : ''}`;
+            return <p className={`mt-0.5 text-[11px] font-semibold ${sx.simplesOptante === 'sim' ? 'text-status-ok' : 'text-slate-500'}`}>{sn}{sx.simeiOptante === 'sim' ? ` · SIMEI${sx.simeiDesde ? ` desde ${sx.simeiDesde}` : ''}` : ''}</p>;
+          })()}
         </div>
         <div>
           <div className="flex items-center gap-2"><label className={LBL}>Regime tributario</label>

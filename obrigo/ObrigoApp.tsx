@@ -38,6 +38,8 @@ import EventosFuturos from './pages/fiscal/EventosFuturos';
 import PainelFiscalCliente from './pages/fiscal/PainelCliente';
 import AcessosEcac from './pages/fiscal/Acessos';
 import ConsultaOptantes from './pages/fiscal/Optantes';
+import EntregasDocumentos from './pages/administrativo/EntregasDocumentos';
+import CentralRobos from './pages/administrativo/Robos';
 import Integracoes from './pages/integracoes/Integracoes';
 import Auditoria from './pages/Auditoria';
 import EmpresasList from './pages/empresas/EmpresasList';
@@ -157,6 +159,8 @@ function Rotas() {
         <Route path="obrigacoes/:id" element={<ObrigacaoForm />} />
         <Route path="entregas" element={<ListaEntregas />} />
         <Route path="entregas/calendario" element={<Calendario />} />
+        <Route path="administrativo/entregas-documentos" element={<EntregasDocumentos />} />
+        <Route path="administrativo/robos" element={<CentralRobos />} />
         <Route path="documentos/armazenamento" element={<Armazenamento />} />
         <Route path="documentos/protocolos-fisicos" element={<ProtocolosFisicos />} />
         <Route path="documentos/protocolos-fisicos/novo" element={<ProtocoloFisicoForm />} />

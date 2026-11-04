@@ -15,7 +15,7 @@ import {
   ArrowDownCircle, ArrowUpCircle, Repeat, CalendarCheck, Target, Percent, AlertTriangle, Receipt,
   ChevronRight, ChevronLeft, Menu, X, Home, User, HelpCircle, Power,
   Globe, List, Heart, CheckCircle, Folder, MessageSquare, UploadCloud, Tags, Bot, Download, HardDrive,
-  Smartphone, Star, ClipboardList, Link2, Lightbulb, Landmark, Store, BadgeCheck, ShieldAlert, type LucideIcon,
+  Smartphone, Star, ClipboardList, Link2, Lightbulb, Landmark, Store, BadgeCheck, ShieldAlert, Send, type LucideIcon,
 } from 'lucide-react'
 
 // Módulo Obrigô embutido (app/sistema/(painel)/obrigo/[[...slug]])
@@ -117,6 +117,11 @@ const NAV: NavItem[] = [
     ] },
     { label: 'Obrigacoes', icon: List, href: `${OB}/obrigacoes` },
     { label: 'Lista de Entregas', icon: CheckCircle, href: `${OB}/entregas` },
+    // Administrativo (veio do painel da Atuan): aprovação dos envios dos robôs e a Central dos Robôs
+    { label: 'Administrativo', icon: Briefcase, children: [
+      { label: 'Entregas de documentos', icon: Send, href: `${OB}/administrativo/entregas-documentos` },
+      { label: 'Robôs', icon: Bot, href: `${OB}/administrativo/robos` },
+    ] },
     { label: 'Relatorios', icon: Folder, children: [
       { label: 'Insights com filtros', icon: TrendingUp, href: `${OB}/insights` },
       { label: 'Indicadores (Dashboard)', icon: TrendingUp, href: `${OB}/dashboard/indicadores` },

@@ -503,7 +503,7 @@ export default function EmpresasList() {
                 <Fragment key={e.id}>
                 <tr className="cursor-pointer align-top hover:bg-slate-50" onClick={() => navigate(`/empresas/${e.id}`)}>
                   <td className="px-4 py-2">
-                    <div className="font-medium text-marca-600">{e.razaoSocial} <span className="font-normal text-slate-400">[{e.numero ?? '-'}]</span>{!e.ativo && <span className="text-slate-400"> [inativa]</span>}</div>
+                    <div className="font-medium text-marca-600">{e.razaoSocial} <span className="font-normal text-slate-400">[{e.numero ?? '-'}]</span>{!e.ativo && <span className="text-slate-400"> [inativa]</span>}{e.onboardingConcluido === false && !onboardingMode && <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">em onboarding</span>}</div>
                     <div className="text-slate-500">{e.nomeFantasia ?? '—'}</div>
                   </td>
                   {onboardingMode && <td className="px-4 py-2 text-slate-700">{e.socioResponsavel || '—'}</td>}

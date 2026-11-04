@@ -43,6 +43,7 @@ export interface UsuarioBasico {
 
 export interface EmpresaLista {
   id: string;
+  onboardingConcluido?: boolean;
   numero: number | null;
   razaoSocial: string;
   nomeFantasia: string | null;

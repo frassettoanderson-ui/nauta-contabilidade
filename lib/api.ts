@@ -603,6 +603,7 @@ export interface EnviosResumo {
   envios: Record<string, { tipo: string; canal: string; ok: boolean; data: string }>
   pixAuto: Record<string, string> // leadId → CREATED | ACTIVE | CANCELLED | EXPIRED | REFUSED
   cobradosHoje?: string[] // leads que já receberam a cobrança manual hoje (1 por dia)
+  lembradosHoje?: string[] // leads que já receberam o lembrete do boleto do mês hoje (1 por dia)
   cobrancaEmMassa?: { total: number; feitos: number; inicio: string } | null
 }
 export interface PixAutoRow { id: string; asaas_auth_id: string; status: string; start_date: string | null; valor: number; payload: string | null; encoded_image: string | null; expira_em: string | null }
@@ -619,6 +620,13 @@ export function cobrarComModelo(leadId: string, modelo: number): Promise<{ envio
 }
 export function cobrarTodosComModelo(modelo: number): Promise<{ iniciado: boolean; total: number }> {
   return postEnvios({ cobrarTodos: true, modelo }).then(r => json(r))
+}
+// Aba "Vencem em <mês>": lembrete com PIX e boleto do mês (1 por cliente por dia)
+export function lembrarBoleto(leadId: string, cobrancaId?: string): Promise<{ envios: { canal: string; ok: boolean; erro?: string }[] }> {
+  return postEnvios({ leadId, lembrete: true, cobrancaId }).then(r => json(r))
+}
+export function lembrarTodosBoletos(): Promise<{ iniciado: boolean; total: number }> {
+  return postEnvios({ lembrarTodos: true }).then(r => json(r))
 }
 export function gerarPixAutomatico(leadId: string): Promise<PixAutoRow> { return postEnvios({ leadId, pixAuto: true }).then(r => json(r)) }
 export function getPixAutomatico(leadId: string): Promise<PixAutoRow | null> { return fetch(`/api/financeiro/envios?leadId=${encodeURIComponent(leadId)}&pixAuto=1`).then(r => json(r)) }

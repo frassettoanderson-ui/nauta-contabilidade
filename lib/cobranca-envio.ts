@@ -397,6 +397,39 @@ export async function enviarCobrancaManual(leadId: string, modeloId: number) {
   return { leadId, modelo: modelo.id, envios: out }
 }
 
+// Aba "Vencem em <mês>": lembrete (texto da régua + PIX e boleto do mês), no máximo 1 por cliente por dia.
+export async function lembradosHoje(empresaId: string): Promise<string[]> {
+  const r = await pool.query(
+    `SELECT DISTINCT lead_id FROM cobranca_envios
+      WHERE tipo = 'lembrete' AND ok = true AND criado_em::date = current_date
+        AND lead_id IN (SELECT id FROM leads WHERE empresa_id = $1)`, [empresaId]
+  )
+  return r.rows.map(x => String(x.lead_id))
+}
+export async function enviarLembrete(leadId: string, cobrancaId?: string) {
+  const ja = await pool.query(
+    `SELECT 1 FROM cobranca_envios WHERE lead_id = $1 AND tipo = 'lembrete' AND ok = true AND criado_em::date = current_date LIMIT 1`, [leadId]
+  )
+  if (ja.rows[0]) throw new Error('Este cliente já recebeu o lembrete hoje')
+  return enviarCobranca(leadId, 'lembrete', cobrancaId)
+}
+// "Lembrar todos": em segundo plano, com intervalo entre clientes (usa o mesmo contador do "Cobrar todos")
+export async function lembrarTodos(alvos: { leadId: string; cobrancaId?: string }[], intervaloMs: [number, number] = [60000, 100000]) {
+  if (cobrancaEmMassa) throw new Error('Já existe um envio em massa em andamento')
+  cobrancaEmMassa = { total: alvos.length, feitos: 0, inicio: new Date().toISOString() }
+  void (async () => {
+    try {
+      for (let i = 0; i < alvos.length; i++) {
+        if (new Date().getHours() >= 19) break
+        try { await enviarLembrete(alvos[i].leadId, alvos[i].cobrancaId) } catch { /* já lembrado hoje / sem contato: segue */ }
+        cobrancaEmMassa!.feitos = i + 1
+        if (i < alvos.length - 1) await sleep(intervaloMs[0] + Math.random() * (intervaloMs[1] - intervaloMs[0]))
+      }
+    } finally { cobrancaEmMassa = null }
+  })()
+  return { iniciado: true, total: alvos.length }
+}
+
 // "Cobrar todos": envia o modelo escolhido para os clientes em atraso ainda não cobrados hoje.
 // Em segundo plano, com intervalo entre clientes (proteção do chip).
 let cobrancaEmMassa: { total: number; feitos: number; inicio: string } | null = null

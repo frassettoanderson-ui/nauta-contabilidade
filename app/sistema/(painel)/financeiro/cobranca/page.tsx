@@ -6,7 +6,7 @@ import { ptBR } from 'date-fns/locale'
 import { Loader2, Search, DollarSign, MessageCircle, X, Plus, Trash2, Phone, Mail, Smartphone, CalendarClock, ChevronUp, ChevronDown, ChevronsUpDown, ExternalLink, RefreshCw, Send, Copy, Zap, AlertTriangle, Check, Link2 } from 'lucide-react'
 import { referenciaDe } from '@/lib/referencia'
 import { MODELOS_COBRANCA, preencherModelo } from '@/lib/cobranca-modelos'
-import { listFinanceiro, listPagamentos, addPagamento, deletePagamento, listEventos, addEvento, asaasResumo, asaasSincronizar, asaasEnviarLink, cobrarComModelo, cobrarTodosComModelo, enviosResumo, enviarCobrancaAgora, listEnviosCobranca, gerarPixAutomatico, getPixAutomatico, cancelarPixAutomatico, type PagamentoRow, type EventoRow, type AsaasResumo, type AsaasResumoItem, type EnviosResumo, type EnvioRow, type PixAutoRow, type TipoEnvioCobranca } from '@/lib/api'
+import { listFinanceiro, listPagamentos, addPagamento, deletePagamento, listEventos, addEvento, asaasResumo, asaasSincronizar, asaasEnviarLink, cobrarComModelo, cobrarTodosComModelo, lembrarBoleto, lembrarTodosBoletos, enviosResumo, enviarCobrancaAgora, listEnviosCobranca, gerarPixAutomatico, getPixAutomatico, cancelarPixAutomatico, type PagamentoRow, type EventoRow, type AsaasResumo, type AsaasResumoItem, type EnviosResumo, type EnvioRow, type PixAutoRow, type TipoEnvioCobranca } from '@/lib/api'
 
 type Row = Record<string, unknown>
 const s = (v: unknown) => String(v ?? '')
@@ -58,6 +58,29 @@ export default function FinanceiroPage() {
   const [cobrar, setCobrar] = useState<Row | 'todos' | null>(null)
   // Abas: Atuan (em atraso, cobrança automática/manual) e Nauta Contabilidade (todos os clientes, só baixa manual)
   const [aba, setAba] = useState<'atuan' | 'avencer' | 'nauta'>('atuan')
+  // Aba "Vencem em <mês>": lembrete com PIX e boleto do mês (1 por cliente por dia)
+  const [lembrando, setLembrando] = useState<string | null>(null)
+  async function lembrar(r: Row) {
+    const lid = s(r.lead_id), b = boleto(r)
+    if (!confirm(`Enviar o lembrete do honorário para ${s(r.emp_nome) || s(r.lead_nome)}?\n\n${money(b?.valor ?? 0)} · vence ${dataBR(b?.vencimento)}\nVai por WhatsApp e e-mail, com a chave PIX e o boleto.`)) return
+    setLembrando(lid)
+    try {
+      const res = await lembrarBoleto(lid, b?.id)
+      const falha = res.envios.filter(e => !e.ok)
+      if (!res.envios.length) alert('Cliente sem WhatsApp e sem e-mail para o lembrete.')
+      else if (falha.length) alert('Enviado com falha em algum canal:\n' + res.envios.map(e => `${e.ok ? '✓' : '✗'} ${e.canal}${e.erro ? ': ' + e.erro : ''}`).join('\n'))
+      load()
+    } catch (e) { alert('Lembrete: ' + ((e as Error).message || 'erro')) }
+    finally { setLembrando(null) }
+  }
+  async function lembrarTodos(pendentes: number) {
+    if (!confirm(`Enviar o lembrete do honorário (com PIX e boleto) para ${pendentes} cliente(s) que ainda não foram lembrados hoje?\n\nO envio é feito aos poucos (1 a cada 1–2 minutos) para proteger o WhatsApp.`)) return
+    try {
+      const r = await lembrarTodosBoletos()
+      alert(r.iniciado ? `Lembrete iniciado para ${r.total} cliente(s). Os envios acontecem em segundo plano — acompanhe pelo contador no topo.` : 'Nenhum cliente pendente de lembrete hoje.')
+      load()
+    } catch (e) { alert('Lembrete: ' + ((e as Error).message || 'erro')) }
+  }
 
   const load = useCallback(() => {
     listFinanceiro().then(setRows).catch(() => setRows([]))
@@ -111,7 +134,7 @@ export default function FinanceiroPage() {
   const qtdAtuan = base.filter(r => atrasado(r) && !ehNauta(r)).length
   const qtdNauta = base.filter(ehNauta).length
   // Boletos do mês ainda a vencer (Asaas, pendentes) — aba "Vencem em <mês>"
-  type Boleto = { vencimento: string; valor: number; status: string; link: string | null }
+  type Boleto = { id?: string; vencimento: string; valor: number; status: string; link: string | null }
   const boleto = (r: Row) => (r.boleto_mes ?? null) as Boleto | null
   const aVencer = (r: Row) => !ehNauta(r) && boleto(r)?.status === 'PENDING'
   const listaAVencer = base.filter(aVencer)
@@ -175,6 +198,21 @@ export default function FinanceiroPage() {
               </button>
             )
           })()}
+          {aba === 'avencer' && envios?.whats && (() => {
+            const pendentes = listaAVencer.filter(r => !(envios.lembradosHoje ?? []).includes(s(r.lead_id))).length
+            const massa = envios.cobrancaEmMassa
+            return massa ? (
+              <span className="inline-flex items-center gap-1.5 h-10 px-3 rounded-xl text-xs font-bold" style={{ background: 'rgba(37,211,102,0.12)', color: '#16a34a' }}>
+                <Loader2 size={13} className="animate-spin" /> Enviando… {massa.feitos}/{massa.total}
+              </span>
+            ) : (
+              <button onClick={() => lembrarTodos(pendentes)} disabled={!pendentes}
+                title={pendentes ? 'Enviar o lembrete (com PIX e boleto) para todos que ainda não foram lembrados hoje' : 'Todos já foram lembrados hoje'}
+                className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl text-sm font-bold disabled:opacity-40" style={{ background: '#25D366', color: '#fff' }}>
+                <Send size={14} /> Lembrar todos ({pendentes})
+              </button>
+            )
+          })()}
           {asaas?.configurado && (
             <span className="text-[10px] font-bold uppercase tracking-wide px-2 h-6 inline-flex items-center rounded-md"
               style={asaas.ambiente === 'production'
@@ -218,7 +256,7 @@ export default function FinanceiroPage() {
             <table className="w-full text-sm whitespace-nowrap">
               <thead>
                 <tr style={{ borderBottom: '1px solid var(--sys-border)' }}>
-                  {['Empresa', 'Responsável', 'Valor', 'Vencimento', 'Boleto'].map(h => (
+                  {['Empresa', 'Responsável', 'Valor', 'Vencimento', 'Boleto', ''].map(h => (
                     <th key={h} className="text-left text-[11px] font-bold uppercase tracking-wide text-gray-500 px-4 py-3">{h}</th>
                   ))}
                 </tr>
@@ -236,6 +274,37 @@ export default function FinanceiroPage() {
                         {b.link
                           ? <a href={b.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-bold text-[color:var(--sys-accent)] hover:underline"><ExternalLink size={13} /> Ver boleto</a>
                           : <span className="text-xs text-gray-500">sem link</span>}
+                      </td>
+                      <td className="px-4 py-3">
+                        {(() => {
+                          const lid = s(r.lead_id)
+                          const ult = envios?.envios[lid]
+                          return (
+                            <div className="flex items-center gap-2">
+                              <button onClick={() => setPago({ ...r, proximo_vencimento: b.vencimento, valor_honorario: b.valor })} title="Marcar como pago (dá baixa no honorário deste mês)"
+                                className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 h-7 rounded-lg" style={{ background: '#69a8d9', color: '#fff' }}>
+                                <Check size={12} /> Marcar pago
+                              </button>
+                              {envios?.whats && ((envios.lembradosHoje ?? []).includes(lid) ? (
+                                <button disabled title="Já lembrado hoje — libera de novo amanhã"
+                                  className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 h-7 rounded-lg opacity-40 cursor-not-allowed" style={{ background: '#25D366', color: '#fff' }}>
+                                  <Check size={12} /> Lembrado hoje
+                                </button>
+                              ) : (
+                                <button onClick={() => lembrar(r)} disabled={lembrando === lid}
+                                  title="Enviar o lembrete do honorário com a chave PIX e o boleto (WhatsApp + e-mail)"
+                                  className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 h-7 rounded-lg disabled:opacity-40" style={{ background: '#25D366', color: '#fff' }}>
+                                  {lembrando === lid ? <Loader2 size={12} className="animate-spin" /> : <Send size={12} />} Lembrar
+                                </button>
+                              ))}
+                              {ult && (
+                                <span className="text-[10px] text-gray-500 whitespace-nowrap" title={`Último envio: ${ult.tipo} por ${ult.canal}`}>
+                                  {ult.ok ? '✓' : '✗'} {rotuloEnvio(ult.tipo)} {ult.data.slice(8, 10)}/{ult.data.slice(5, 7)}
+                                </span>
+                              )}
+                            </div>
+                          )
+                        })()}
                       </td>
                     </tr>
                   )

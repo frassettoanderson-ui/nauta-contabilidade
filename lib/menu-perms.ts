@@ -88,6 +88,8 @@ export const MENU_GRUPOS: MenuGrupo[] = [
     { href: '/sistema/obrigo', label: 'Dashboard (entregas)' },
     { href: '/sistema/obrigo/obrigacoes', label: 'Obrigações' },
     { href: '/sistema/obrigo/entregas', label: 'Lista de Entregas' },
+    { href: '/sistema/obrigo/administrativo/entregas-documentos', label: 'Administrativo — Entregas de documentos (liberado a todos)' },
+    { href: '/sistema/obrigo/administrativo/robos', label: 'Administrativo — Robôs' },
     { href: '/sistema/obrigo/usuarios', label: 'Sistema — Usuários e Permissões' },
     { href: '/sistema/obrigo/cadastros', label: 'Sistema — Departamentos' },
     { href: '/sistema/obrigo/configuracoes', label: 'Sistema — Configurações gerais' },
@@ -141,7 +143,7 @@ export function effectivePerms(role: string, stored: string[] | null | undefined
 
 /** O usuário pode ver este href? perms null = vê tudo. */
 // Telas liberadas para todos os usuários, independente do cargo/permissões
-export const SEMPRE_VISIVEL = ['/sistema/sugestoes']
+export const SEMPRE_VISIVEL = ['/sistema/sugestoes', '/sistema/obrigo/administrativo/entregas-documentos']
 
 export function podeVer(perms: string[] | null | undefined, href: string): boolean {
   if (perms == null || SEMPRE_VISIVEL.includes(href)) return true
@@ -150,7 +152,7 @@ export function podeVer(perms: string[] | null | undefined, href: string): boole
 
 // ─── Acesso por URL (middleware) ────────────────────────────────────────────
 // Telas abertas a qualquer usuário logado
-const ROTAS_LIVRES = ['/sistema/sugestoes', '/sistema/sem-acesso', '/sistema/login', '/sistema/recuperar-senha', '/sistema/criar-usuario']
+const ROTAS_LIVRES = ['/sistema/sugestoes', '/sistema/obrigo/administrativo/entregas-documentos','/sistema/sem-acesso', '/sistema/login', '/sistema/recuperar-senha', '/sistema/criar-usuario']
 // Itens que não liberam as subtelas por prefixo (são telas próprias)
 const SO_EXATO = new Set(['/sistema', '/sistema/obrigo'])
 

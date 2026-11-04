@@ -231,7 +231,7 @@ export default function FinanceiroPage() {
 
       {/* Abas por escritório */}
       <div className="flex items-end gap-1 mb-5 border-b" style={{ borderColor: 'var(--sys-border)' }}>
-        {([['atuan', 'Atuan', qtdAtuan], ['avencer', `Vencem em ${mesNome}`, base.filter(aVencer).length], ['nauta', 'Nauta Contabilidade', qtdNauta]] as const).map(([id, label, n]) => (
+        {([['atuan', 'Vencidos', qtdAtuan], ['avencer', 'A vencer', base.filter(aVencer).length], ['nauta', 'Nauta Contabilidade', qtdNauta]] as const).map(([id, label, n]) => (
           <button key={id} onClick={() => setAba(id)}
             className="px-4 py-2.5 text-sm font-bold -mb-px border-b-2 transition-colors"
             style={{ borderColor: aba === id ? '#F47920' : 'transparent', color: aba === id ? '#F47920' : '#64748b' }}>
@@ -245,75 +245,7 @@ export default function FinanceiroPage() {
 
       {rows === null ? (
         <div className="flex justify-center py-20"><Loader2 size={24} className="animate-spin text-[color:var(--sys-accent)]" /></div>
-      ) : aba === 'avencer' ? (
-        listaAVencer.length === 0 ? (
-          <div className="text-center py-20 text-gray-600"><p className="text-sm">Nenhum boleto de honorário a vencer em {mesNome}.</p></div>
-        ) : (
-          <div className="rounded-2xl overflow-x-auto" style={{ border: '1px solid var(--sys-border)', background: 'var(--sys-surface)' }}>
-            <p className="px-4 pt-3 text-xs text-gray-500">
-              {listaAVencer.length} boleto(s) · {money(listaAVencer.reduce((t, r) => t + (boleto(r)?.valor ?? 0), 0))} a vencer em {mesNome} (Asaas)
-            </p>
-            <table className="w-full text-sm whitespace-nowrap">
-              <thead>
-                <tr style={{ borderBottom: '1px solid var(--sys-border)' }}>
-                  {['Empresa', 'Responsável', 'Valor', 'Vencimento', 'Boleto', ''].map(h => (
-                    <th key={h} className="text-left text-[11px] font-bold uppercase tracking-wide text-gray-500 px-4 py-3">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {listaAVencer.map(r => {
-                  const b = boleto(r)!
-                  return (
-                    <tr key={s(r.lead_id)} style={{ borderBottom: '1px solid var(--sys-surface-4)' }}>
-                      <td className="px-4 py-3 text-white font-semibold">{s(r.emp_nome) || s(r.lead_nome)}</td>
-                      <td className="px-4 py-3 text-gray-400">{s(r.responsavel) || '—'}</td>
-                      <td className="px-4 py-3 text-gray-200">{money(b.valor)}</td>
-                      <td className="px-4 py-3 text-gray-200">{dataBR(b.vencimento)}</td>
-                      <td className="px-4 py-3">
-                        {b.link
-                          ? <a href={b.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-bold text-[color:var(--sys-accent)] hover:underline"><ExternalLink size={13} /> Ver boleto</a>
-                          : <span className="text-xs text-gray-500">sem link</span>}
-                      </td>
-                      <td className="px-4 py-3">
-                        {(() => {
-                          const lid = s(r.lead_id)
-                          const ult = envios?.envios[lid]
-                          return (
-                            <div className="flex items-center gap-2">
-                              <button onClick={() => setPago({ ...r, proximo_vencimento: b.vencimento, valor_honorario: b.valor })} title="Marcar como pago (dá baixa no honorário deste mês)"
-                                className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 h-7 rounded-lg" style={{ background: '#69a8d9', color: '#fff' }}>
-                                <Check size={12} /> Marcar pago
-                              </button>
-                              {envios?.whats && ((envios.lembradosHoje ?? []).includes(lid) ? (
-                                <button disabled title="Já lembrado hoje — libera de novo amanhã"
-                                  className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 h-7 rounded-lg opacity-40 cursor-not-allowed" style={{ background: '#25D366', color: '#fff' }}>
-                                  <Check size={12} /> Lembrado hoje
-                                </button>
-                              ) : (
-                                <button onClick={() => lembrar(r)} disabled={lembrando === lid}
-                                  title="Enviar o lembrete do honorário com a chave PIX e o boleto (WhatsApp + e-mail)"
-                                  className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 h-7 rounded-lg disabled:opacity-40" style={{ background: '#25D366', color: '#fff' }}>
-                                  {lembrando === lid ? <Loader2 size={12} className="animate-spin" /> : <Send size={12} />} Lembrar
-                                </button>
-                              ))}
-                              {ult && (
-                                <span className="text-[10px] text-gray-500 whitespace-nowrap" title={`Último envio: ${ult.tipo} por ${ult.canal}`}>
-                                  {ult.ok ? '✓' : '✗'} {rotuloEnvio(ult.tipo)} {ult.data.slice(8, 10)}/{ult.data.slice(5, 7)}
-                                </span>
-                              )}
-                            </div>
-                          )
-                        })()}
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        )
-      ) : filtered.length === 0 ? (
+      ) : (aba === 'avencer' ? listaAVencer : filtered).length === 0 ? (
         <div className="text-center py-20 text-gray-600">
           <DollarSign size={32} className="mx-auto mb-3 opacity-40" />
           <p className="text-sm">Nenhum cliente neste filtro. Eles entram aqui ao concluir o onboarding.</p>
@@ -339,16 +271,17 @@ export default function FinanceiroPage() {
               </tr>
             </thead>
             <tbody>
-              {sorted.map(r => {
+              {(aba === 'avencer' ? listaAVencer : sorted).map(r => {
                 const meses = Number(r.meses_atraso ?? 0)
+                const bol = aba === 'avencer' ? boleto(r) : null // A vencer: valor e vencimento do boleto do mês
                 const tel = s(r.emp_telefone) || s(r.whatsapp)
                 return (
                   <tr key={s(r.lead_id)} onClick={() => setCobranca(r)}
                     className="cursor-pointer transition-colors hover:bg-white/[0.03]" style={{ borderBottom: '1px solid var(--sys-surface-4)' }}>
                     <td className="px-4 py-3 font-semibold text-white">{s(r.emp_nome) || s(r.lead_nome) || '—'}</td>
-                    <td className="px-4 py-3 text-[#22c55e] font-bold">{money(r.valor_honorario)}</td>
-                    <td className="px-4 py-3 text-gray-400">{dataBR(r.proximo_vencimento)}</td>
-                    <td className="px-4 py-3"><StatusBadge status={s(r.status_global || r.financeiro_status)} meses={meses} /></td>
+                    <td className="px-4 py-3 text-[#22c55e] font-bold">{money(bol ? bol.valor : r.valor_honorario)}</td>
+                    <td className="px-4 py-3 text-gray-400">{dataBR(bol ? bol.vencimento : r.proximo_vencimento)}</td>
+                    <td className="px-4 py-3"><StatusBadge status={bol ? 'a_vencer' : s(r.status_global || r.financeiro_status)} meses={meses} /></td>
                     <td className="px-4 py-3" onClick={e => e.stopPropagation()}>
                       {aba === 'nauta' ? <span className="text-[11px] text-gray-500">Cobrança manual</span> : (
                         <AsaasCell item={asaas?.resumo[s(r.lead_id)]} configurado={!!asaas?.configurado} pixAuto={envios?.pixAuto[s(r.lead_id)]}
@@ -362,7 +295,7 @@ export default function FinanceiroPage() {
                         const tipo: TipoEnvioCobranca = s(r.status_global || r.financeiro_status) === 'atrasado' ? 'atraso' : 'lembrete'
                         return (
                           <div className="flex items-center gap-2">
-                            <button onClick={() => setPago(r)} title="Marcar como pago (dá baixa na cobrança do mês)"
+                            <button onClick={() => setPago(bol ? { ...r, proximo_vencimento: bol.vencimento, valor_honorario: bol.valor } : r)} title="Marcar como pago (dá baixa na cobrança do mês)"
                               className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 h-7 rounded-lg" style={{ background: '#69a8d9', color: '#fff' }}>
                               <Check size={12} /> Marcar pago
                             </button>
@@ -373,6 +306,18 @@ export default function FinanceiroPage() {
                                 {gerando === lid ? <Loader2 size={12} className="animate-spin" /> : <Link2 size={12} />} Enviar link
                               </button>
                             )}
+                            {aba === 'avencer' && envios?.whats && ((envios.lembradosHoje ?? []).includes(lid) ? (
+                              <button disabled title="Link já enviado hoje — libera de novo amanhã"
+                                className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 h-7 rounded-lg opacity-40 cursor-not-allowed" style={{ background: '#F47920', color: '#fff' }}>
+                                <Check size={12} /> Link enviado hoje
+                              </button>
+                            ) : (
+                              <button onClick={() => lembrar(r)} disabled={lembrando === lid}
+                                title="Envia ao cliente o boleto e a chave PIX do honorário do mês (WhatsApp + e-mail)"
+                                className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 h-7 rounded-lg disabled:opacity-40" style={{ background: '#F47920', color: '#fff' }}>
+                                {lembrando === lid ? <Loader2 size={12} className="animate-spin" /> : <Link2 size={12} />} Enviar link
+                              </button>
+                            ))}
                             {aba === 'nauta' ? null : envios?.whats ? (
                               (envios.cobradosHoje ?? []).includes(lid) ? (
                                 <button disabled title="Já cobrado hoje — libera de novo amanhã"

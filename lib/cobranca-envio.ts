@@ -209,7 +209,34 @@ function corpoEmail(corpo: string, c: Ctx, pixAuto: boolean): { html: string; te
 }
 
 // ── Canais ───────────────────────────────────────────────────────────────────
-export const whatsConfigurado = () => !!process.env.WHATSPRO_TOKEN
+// 30/10/2026 (usuário: "mude para o painel da elliza"): com ELLIZA_PONTE_URL configurado, o WhatsApp da cobrança sai pela Elliza
+// (PC do escritório, pelo túnel 127.0.0.1:14720), com o ok da equipe em Entregas de documentos; carteira Nauta pelo 5194, Atuan pelo 7297.
+// Ligado de fato em 05/11/2026: o WhatsPro estava desconectado desde 20/10.
+const pelaElliza = () => !!(process.env.ELLIZA_PONTE_URL && process.env.ELLIZA_PONTE_CHAVE)
+export const whatsConfigurado = () => pelaElliza() || !!process.env.WHATSPRO_TOKEN
+
+// Saída do WhatsApp de toda cobrança (régua, lembrete, Cobrar, avulso): Elliza se configurada, senão WhatsPro
+async function sairWhats(phone: string, messages: string[], empresaId: string | null, empresa: string, tipo: string) {
+  return pelaElliza() ? enviarWhatsElliza(phone, messages, empresaId, empresa, tipo) : enviarWhats(phone, messages)
+}
+
+async function enviarWhatsElliza(phone: string, messages: string[], empresaId: string | null, empresa: string, tipo: string) {
+  let p = soDigitos(phone)
+  if (p.length === 10 || p.length === 11) p = '55' + p
+  if (p.length < 12) throw new Error('telefone inválido')
+  let slug = ''
+  if (empresaId) { try { slug = (await pool.query(`SELECT slug FROM empresas WHERE id = $1`, [empresaId])).rows[0]?.slug || '' } catch { /* segue */ } }
+  let res: Response
+  try {
+    res = await fetch(`${process.env.ELLIZA_PONTE_URL}/whatsapp`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Entregas-Chave': process.env.ELLIZA_PONTE_CHAVE as string, 'X-Usuario': 'regua' },
+      body: JSON.stringify({ phone: p, messages, empresa, slug, tipo }), signal: AbortSignal.timeout(60000),
+    })
+  } catch { throw new Error('Elliza: o computador do escritório não respondeu (desligado ou sem internet)') }
+  const txt = await res.text()
+  if (!res.ok) throw new Error(`Elliza ${res.status}: ${txt.slice(0, 200)}`)
+  return p
+}
 export const emailConfigurado = () => !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS)
 
 // Envia uma ou mais mensagens em sequência (partes: texto, PIX, boleto…) pelo mesmo número
@@ -259,7 +286,10 @@ export async function enviarCobranca(leadId: string, tipo: TipoEnvio, cobrancaId
   if (whatsConfigurado() && canais.includes('whatsapp')) {
     const partes = partesWhats(corpo, c, pixAuto)
     const log = partes.join('\n\n')
-    try { const dest = await enviarWhats(c.whatsapp, partes); await registrar(c, tipo, 'whatsapp', dest, log, true); out.push({ canal: 'whatsapp', ok: true }) }
+    try {
+      const dest = await sairWhats(c.whatsapp, partes, c.empresaId, c.empresa, tipo)
+      await registrar(c, tipo, 'whatsapp', dest, log, true); out.push({ canal: 'whatsapp', ok: true })
+    }
     catch (e) { const erro = (e as Error).message; await registrar(c, tipo, 'whatsapp', c.whatsapp, log, false, erro); out.push({ canal: 'whatsapp', ok: false, erro }) }
   }
   if (emailConfigurado() && c.email && canais.includes('email')) {
@@ -420,7 +450,7 @@ export async function enviarCobrancaManual(leadId: string, modeloId: number) {
   )
   const out: { canal: string; ok: boolean; erro?: string }[] = []
   if (whatsConfigurado() && whatsapp) {
-    try { const dest = await enviarWhats(whatsapp, [texto]); await reg('whatsapp', dest, true); out.push({ canal: 'whatsapp', ok: true }) }
+    try { const dest = await sairWhats(whatsapp, [texto], l.empresa_id, l.emp_nome || l.nome, tipo); await reg('whatsapp', dest, true); out.push({ canal: 'whatsapp', ok: true }) }
     catch (e) { const erro = (e as Error).message; await reg('whatsapp', whatsapp, false, erro); out.push({ canal: 'whatsapp', ok: false, erro }) }
   }
   if (emailConfigurado() && email) {
@@ -514,7 +544,7 @@ export async function enviarServicoAvulso(leadId: string, cobrancaId: string) {
   const out: { canal: string; ok: boolean; erro?: string }[] = []
   if (whatsConfigurado() && whatsapp) {
     const partes = [corpo, ...(pix ? [pix] : []), ...(cob.invoice_url ? [`📄 Boleto: ${cob.invoice_url}`] : [])]
-    try { const dest = await enviarWhats(whatsapp, partes); await reg('whatsapp', dest, partes.join('\n\n'), true); out.push({ canal: 'whatsapp', ok: true }) }
+    try { const dest = await sairWhats(whatsapp, partes, l.empresa_id, l.emp_nome || l.nome, 'avulso'); await reg('whatsapp', dest, partes.join('\n\n'), true); out.push({ canal: 'whatsapp', ok: true }) }
     catch (e) { const erro = (e as Error).message; await reg('whatsapp', whatsapp, partes.join('\n\n'), false, erro); out.push({ canal: 'whatsapp', ok: false, erro }) }
   }
   if (emailConfigurado() && email) {

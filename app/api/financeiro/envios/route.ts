@@ -57,7 +57,7 @@ export async function POST(req: NextRequest) {
       const rows = await listFinanceiro(g.empresaId!) as Record<string, unknown>[]
       const hoje = new Date().toLocaleDateString('sv-SE')
       // mesmos clientes da aba "A vencer": boleto do mês pendente e ainda não vencido (inclui quem tem atraso)
-      const alvos = rows
+      const alvos: { leadId: string; cobrancaId?: string; soWhats: boolean }[] = rows
         .filter(r => { const b = r.boleto_mes as { status?: string; vencimento?: string } | null
           return r.contabilidade !== 'nauta' && b?.status === 'PENDING' && String(b.vencimento ?? '') >= hoje && !ja.has(String(r.lead_id)) })
         .map(r => ({ leadId: String(r.lead_id), cobrancaId: (r.boleto_mes as { id?: string }).id, soWhats: false }))

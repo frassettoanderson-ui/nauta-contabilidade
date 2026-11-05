@@ -3,7 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { empresaAtivaId } from '@/lib/tenant'
 import pool from '@/lib/db'
-import { enviarCobranca, listEnvios, resumoEnvios, whatsConfigurado, emailConfigurado, cobradosHoje, enviarCobrancaManual, cobrarTodos, statusCobrancaEmMassa, lembradosHoje, enviarLembrete, lembrarTodos, type TipoEnvio } from '@/lib/cobranca-envio'
+import { enviarCobranca, listEnvios, resumoEnvios, whatsConfigurado, emailConfigurado, cobradosHoje, enviarCobrancaManual, cobrarTodos, statusCobrancaEmMassa, lembradosHoje, enviarLembrete, lembrarTodos, lembradosSoEmailHoje, type TipoEnvio } from '@/lib/cobranca-envio'
 import { listFinanceiro } from '@/lib/leads'
 import { getOrCreatePixAuto, cancelarPixAuto, getPixAuto } from '@/lib/pix-automatico'
 
@@ -60,7 +60,9 @@ export async function POST(req: NextRequest) {
       const alvos = rows
         .filter(r => { const b = r.boleto_mes as { status?: string; vencimento?: string } | null
           return r.contabilidade !== 'nauta' && b?.status === 'PENDING' && String(b.vencimento ?? '') >= hoje && !ja.has(String(r.lead_id)) })
-        .map(r => ({ leadId: String(r.lead_id), cobrancaId: (r.boleto_mes as { id?: string }).id }))
+        .map(r => ({ leadId: String(r.lead_id), cobrancaId: (r.boleto_mes as { id?: string }).id, soWhats: false }))
+      // quem já foi lembrado hoje só por e-mail (WhatsApp falhou) recebe agora só o WhatsApp
+      if (whatsConfigurado()) alvos.push(...(await lembradosSoEmailHoje(g.empresaId!)).map(a => ({ ...a, soWhats: true })))
       if (!alvos.length) return NextResponse.json({ iniciado: false, total: 0 })
       return NextResponse.json(await lembrarTodos(alvos))
     } catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 400 }) }

@@ -482,14 +482,29 @@ export async function enviarLembrete(leadId: string, cobrancaId?: string) {
   return enviarCobranca(leadId, 'lembrete', cobrancaId, ['whatsapp', 'email'], true)
 }
 // "Lembrar todos": em segundo plano, com intervalo entre clientes (usa o mesmo contador do "Cobrar todos")
-export async function lembrarTodos(alvos: { leadId: string; cobrancaId?: string }[], intervaloMs: [number, number] = [60000, 100000]) {
+// Lembrados hoje só por e-mail (o WhatsApp falhou) — o "Lembrar todos" reenvia só o WhatsApp para eles (05/11/2026)
+export async function lembradosSoEmailHoje(empresaId: string): Promise<{ leadId: string; cobrancaId?: string }[]> {
+  const r = await pool.query(
+    `SELECT DISTINCT ON (e.lead_id) e.lead_id, e.cobranca_id FROM cobranca_envios e
+      WHERE e.tipo = 'lembrete' AND e.canal = 'email' AND e.ok AND e.criado_em::date = current_date
+        AND e.lead_id IN (SELECT id FROM leads WHERE empresa_id = $1)
+        AND NOT EXISTS (SELECT 1 FROM cobranca_envios w WHERE w.lead_id = e.lead_id AND w.tipo = 'lembrete' AND w.canal = 'whatsapp' AND w.ok AND w.criado_em::date = current_date)
+      ORDER BY e.lead_id, e.criado_em DESC`, [empresaId]
+  )
+  return r.rows.map(x => ({ leadId: String(x.lead_id), cobrancaId: x.cobranca_id ? String(x.cobranca_id) : undefined }))
+}
+export async function lembrarTodos(alvos: { leadId: string; cobrancaId?: string; soWhats?: boolean }[], intervaloMs: [number, number] = [60000, 100000]) {
   if (cobrancaEmMassa) throw new Error('Já existe um envio em massa em andamento')
   cobrancaEmMassa = { total: alvos.length, feitos: 0, inicio: new Date().toISOString() }
   void (async () => {
     try {
       for (let i = 0; i < alvos.length; i++) {
         if (new Date().getHours() >= 19) break
-        try { await enviarLembrete(alvos[i].leadId, alvos[i].cobrancaId) } catch { /* já lembrado hoje / sem contato: segue */ }
+        try {
+          const a = alvos[i]
+          if (a.soWhats) await enviarCobranca(a.leadId, 'lembrete', a.cobrancaId, ['whatsapp'], true)
+          else await enviarLembrete(a.leadId, a.cobrancaId)
+        } catch { /* já lembrado hoje / sem contato: segue */ }
         cobrancaEmMassa!.feitos = i + 1
         if (i < alvos.length - 1) await sleep(intervaloMs[0] + Math.random() * (intervaloMs[1] - intervaloMs[0]))
       }

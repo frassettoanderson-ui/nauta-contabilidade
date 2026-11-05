@@ -495,7 +495,10 @@ export default function EmpresasList() {
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-left align-top text-[12px] font-semibold text-marca-600">
                 <th className="px-4 py-2">
-                  <button onClick={() => ordenarPor('razao')} className="flex items-center gap-1 hover:underline">Razao social [ID] <ArrowUpDown size={12} /></button>
+                  <div className="flex items-center gap-1.5">
+                    <button onClick={() => ordenarPor('razao')} className="flex items-center gap-1 hover:underline">Razao social [ID] <ArrowUpDown size={12} /></button>
+                    <span title="Empresas cadastradas (com os filtros aplicados)" className="rounded-full bg-marca-100 px-2 py-0.5 text-[11px] font-semibold text-marca-700">{lista.total}</span>
+                  </div>
                   <button onClick={() => ordenarPor('fantasia')} className="mt-0.5 block font-normal text-slate-500 hover:underline">Nome Fantasia</button>
                 </th>
                 {onboardingMode && (

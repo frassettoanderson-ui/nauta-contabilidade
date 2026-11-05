@@ -62,7 +62,8 @@ export default function FinanceiroPage() {
   const [lembrando, setLembrando] = useState<string | null>(null)
   async function lembrar(r: Row) {
     const lid = s(r.lead_id), b = boleto(r)
-    if (!confirm(`Enviar o lembrete do honorário para ${s(r.emp_nome) || s(r.lead_nome)}?\n\n${money(b?.valor ?? 0)} · vence ${dataBR(b?.vencimento)}\nVai por WhatsApp e e-mail, com a chave PIX e o boleto.`)) return
+    const comVencido = s(r.status_global || r.financeiro_status) === 'atrasado'
+    if (!confirm(`Enviar o lembrete do honorário para ${s(r.emp_nome) || s(r.lead_nome)}?\n\n${money(b?.valor ?? 0)} · vence ${dataBR(b?.vencimento)}\nVai por WhatsApp e e-mail, com a chave PIX e o boleto.${comVencido ? '\n\nEste cliente tem honorário VENCIDO: vai junto o aviso e os dois boletos (o vencido e o do mês).' : ''}`)) return
     setLembrando(lid)
     try {
       const res = await lembrarBoleto(lid, b?.id)
@@ -136,9 +137,10 @@ export default function FinanceiroPage() {
   // Boletos do mês ainda a vencer (Asaas, pendentes) — aba "Vencem em <mês>"
   type Boleto = { id?: string; vencimento: string; valor: number; status: string; link: string | null }
   const boleto = (r: Row) => (r.boleto_mes ?? null) as Boleto | null
-  // Quem tem honorário vencido fica só em "Vencidos"; boleto com vencimento já passado também não entra
+  // Boleto com vencimento já passado não entra
   const hojeISO = format(new Date(), 'yyyy-MM-dd')
-  const aVencer = (r: Row) => !ehNauta(r) && !atrasado(r) && boleto(r)?.status === 'PENDING' && s(boleto(r)?.vencimento) >= hojeISO
+  // 05/11/2026: quem tem honorário vencido também aparece aqui (o "Enviar link" leva o aviso e os dois boletos)
+  const aVencer = (r: Row) => !ehNauta(r) && boleto(r)?.status === 'PENDING' && s(boleto(r)?.vencimento) >= hojeISO
   const listaAVencer = base.filter(aVencer)
     .filter(r => !busca.trim() || [r.emp_nome, r.responsavel, r.lead_nome].some(v => s(v).toLowerCase().includes(busca.toLowerCase())))
     .sort((a, b) => s(boleto(a)?.vencimento).localeCompare(s(boleto(b)?.vencimento)))
@@ -283,7 +285,7 @@ export default function FinanceiroPage() {
                     <td className="px-4 py-3 font-semibold text-white">{s(r.emp_nome) || s(r.lead_nome) || '—'}</td>
                     <td className="px-4 py-3 text-[#22c55e] font-bold">{money(bol ? bol.valor : r.valor_honorario)}</td>
                     <td className="px-4 py-3 text-gray-400">{dataBR(bol ? bol.vencimento : r.proximo_vencimento)}</td>
-                    <td className="px-4 py-3"><StatusBadge status={bol ? 'a_vencer' : s(r.status_global || r.financeiro_status)} meses={meses} /></td>
+                    <td className="px-4 py-3"><StatusBadge status={bol && !atrasado(r) ? 'a_vencer' : s(r.status_global || r.financeiro_status)} meses={meses} /></td>
                     <td className="px-4 py-3" onClick={e => e.stopPropagation()}>
                       {aba === 'nauta' ? <span className="text-[11px] text-gray-500">Cobrança manual</span> : (
                         <AsaasCell item={asaas?.resumo[s(r.lead_id)]} configurado={!!asaas?.configurado} pixAuto={envios?.pixAuto[s(r.lead_id)]}

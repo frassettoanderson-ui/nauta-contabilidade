@@ -66,7 +66,19 @@ const primeiroNome = (n: string) => (n || '').trim().split(/\s+/)[0] || 'cliente
 const saudacao = () => { const h = new Date().getHours(); return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite' }
 const soDigitos = (v: unknown) => String(v ?? '').replace(/\D/g, '')
 
-interface Ctx { leadId: string; empresaId: string | null; nome: string; empresa: string; whatsapp: string; email: string; cobrancaId: string | null; valor: number; venc: string; ref: string; link: string; pix: string }
+interface Vencido { venc: string; valor: number; link: string }
+interface Ctx { leadId: string; empresaId: string | null; nome: string; empresa: string; whatsapp: string; email: string; cobrancaId: string | null; valor: number; venc: string; ref: string; link: string; pix: string; vencidos?: Vencido[] }
+
+// Honorários vencidos em aberto (fora a cobrança do envio) — vão junto no lembrete do mês (05/11/2026)
+async function boletosVencidos(leadId: string, exceto: string | null): Promise<Vencido[]> {
+  const r = await pool.query(
+    `SELECT to_char(vencimento,'YYYY-MM-DD') AS v, valor, invoice_url FROM financeiro_cobrancas
+      WHERE lead_id = $1 AND tipo = 'honorario' AND status IN ('PENDING','OVERDUE') AND ($2::text IS NULL OR id::text <> $2)
+        AND (vencimento < current_date OR competencia < date_trunc('month', current_date))
+      ORDER BY vencimento`, [leadId, exceto]
+  )
+  return r.rows.map((x: { v: string; valor: string; invoice_url: string | null }) => ({ venc: dataBR(x.v), valor: Number(x.valor || 0), link: x.invoice_url || '' }))
+}
 
 async function contexto(leadId: string, cobrancaId?: string, tipo?: TipoEnvio): Promise<Ctx> {
   const r = await pool.query(
@@ -135,14 +147,38 @@ function montar(tipo: TipoEnvio, c: Ctx) {
     linhas.splice(i >= 0 ? i + 1 : linhas.length, 0, `📋 Referente aos serviços de *${c.ref}*`)
     corpo = linhas.join('\n')
   }
-  return { corpo, assunto: fill(ASSUNTO[tipo]), pixAuto }
+  // Tem honorário vencido: avisa antes da linha da chave PIX/boleto e manda os boletos juntos
+  if (c.vencidos?.length) {
+    const um = c.vencidos.length === 1
+    const aviso = [
+      `⚠️ *Atenção:* ${um ? 'consta também um honorário *vencido* em aberto' : `constam também *${c.vencidos.length} honorários vencidos* em aberto`}:`,
+      ...c.vencidos.map(v => `• Venceu em *${v.venc}* · *${brl(v.valor)}*`),
+      '',
+      `Seguem abaixo ${um ? 'os dois boletos' : 'todos os boletos'}: o vencido e o do mês.`,
+      '',
+    ]
+    const linhas = corpo.split('\n')
+    const i = linhas.findIndex(x => /chave PIX/i.test(x))
+    linhas.splice(i >= 0 ? i : linhas.length, 0, ...aviso)
+    corpo = linhas.join('\n')
+  }
+  return { corpo, assunto: fill(ASSUNTO[tipo]) + (c.vencidos?.length ? ' + honorário vencido' : ''), pixAuto }
 }
 
-// Monta as partes do WhatsApp: texto → PIX (sozinho, fácil de copiar) → boleto → aviso Pix Automático
+// Boletos com nome simples: "Boleto vencido (dd/mm/aaaa)" e "Boleto do mês (vence dd/mm/aaaa)"
+function boletos(c: Ctx): { rotulo: string; link: string }[] {
+  if (!c.vencidos?.length) return c.link ? [{ rotulo: 'Boleto', link: c.link }] : []
+  return [
+    ...c.vencidos.filter(v => v.link).map(v => ({ rotulo: `Boleto vencido (${v.venc})`, link: v.link })),
+    ...(c.link ? [{ rotulo: `Boleto do mês (vence ${c.venc})`, link: c.link }] : []),
+  ]
+}
+
+// Monta as partes do WhatsApp: texto → PIX (sozinho, fácil de copiar) → boleto(s) → aviso Pix Automático
 function partesWhats(corpo: string, c: Ctx, pixAuto: boolean): string[] {
   const partes = [corpo]
   if (c.pix) partes.push(c.pix)
-  if (c.link) partes.push(`📄 Boleto: ${c.link}`)
+  for (const b of boletos(c)) partes.push(`📄 ${b.rotulo}: ${b.link}`)
   if (pixAuto) partes.push(PIX_AUTO_RODAPE)
   return partes
 }
@@ -161,13 +197,13 @@ function corpoEmail(corpo: string, c: Ctx, pixAuto: boolean): { html: string; te
     h.push(`<a href="${escHtml(c.link || '#')}" style="${box}">${escHtml(c.pix)}</a>`)
     h.push('<p style="margin:6px 0 0;color:#64748b;font-size:12px">Toque/segure o código acima para copiar.</p>')
   }
-  if (c.link) h.push(`<p style="margin:16px 0 0"><a href="${escHtml(c.link)}" style="color:#F47920;font-weight:bold">📄 Abrir boleto / fatura</a></p>`)
+  for (const b of boletos(c)) h.push(`<p style="margin:16px 0 0"><a href="${escHtml(b.link)}" style="color:#F47920;font-weight:bold">📄 ${escHtml(b.rotulo === 'Boleto' ? 'Abrir boleto / fatura' : b.rotulo)}</a></p>`)
   if (pixAuto) h.push(`<p style="margin:16px 0 0;color:#64748b;font-size:12px">${escHtml(PIX_AUTO_RODAPE)}</p>`)
   h.push('</div>')
 
   const t: string[] = [corpoLimpo, '']
   if (c.pix) t.push('PIX copia e cola:', c.pix, '')
-  if (c.link) t.push(`Boleto: ${c.link}`, '')
+  for (const b of boletos(c)) t.push(`${b.rotulo}: ${b.link}`, '')
   if (pixAuto) t.push(PIX_AUTO_RODAPE)
   return { html: h.join(''), text: t.join('\n').trim() }
 }
@@ -215,8 +251,9 @@ async function registrar(c: Ctx, tipo: TipoEnvio, canal: string, destino: string
 }
 
 /** Envia (WhatsApp + e-mail se configurado) e registra. Usado pela régua e pelo botão manual. */
-export async function enviarCobranca(leadId: string, tipo: TipoEnvio, cobrancaId?: string, canais: ('whatsapp' | 'email')[] = ['whatsapp', 'email']) {
+export async function enviarCobranca(leadId: string, tipo: TipoEnvio, cobrancaId?: string, canais: ('whatsapp' | 'email')[] = ['whatsapp', 'email'], comVencidos = false) {
   const c = await contexto(leadId, cobrancaId, tipo)
+  if (comVencidos) c.vencidos = await boletosVencidos(leadId, c.cobrancaId)
   const out: { canal: string; ok: boolean; erro?: string }[] = []
   const { corpo, assunto, pixAuto } = montar(tipo, c)
   if (whatsConfigurado() && canais.includes('whatsapp')) {
@@ -411,7 +448,8 @@ export async function enviarLembrete(leadId: string, cobrancaId?: string) {
     `SELECT 1 FROM cobranca_envios WHERE lead_id = $1 AND tipo = 'lembrete' AND ok = true AND criado_em::date = current_date LIMIT 1`, [leadId]
   )
   if (ja.rows[0]) throw new Error('Este cliente já recebeu o lembrete hoje')
-  return enviarCobranca(leadId, 'lembrete', cobrancaId)
+  // 05/11/2026 (usuário): quem tem honorário vencido recebe o aviso e os dois boletos (o vencido e o do mês)
+  return enviarCobranca(leadId, 'lembrete', cobrancaId, ['whatsapp', 'email'], true)
 }
 // "Lembrar todos": em segundo plano, com intervalo entre clientes (usa o mesmo contador do "Cobrar todos")
 export async function lembrarTodos(alvos: { leadId: string; cobrancaId?: string }[], intervaloMs: [number, number] = [60000, 100000]) {

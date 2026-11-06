@@ -282,6 +282,16 @@ async function registrar(c: Ctx, tipo: TipoEnvio, canal: string, destino: string
 /** Envia (WhatsApp + e-mail se configurado) e registra. Usado pela régua e pelo botão manual. */
 export async function enviarCobranca(leadId: string, tipo: TipoEnvio, cobrancaId?: string, canais: ('whatsapp' | 'email')[] = ['whatsapp', 'email'], comVencidos = false) {
   const c = await contexto(leadId, cobrancaId, tipo)
+  // 06/11/2026 (usuário): lembrete pedido no painel (Enviar link / Lembrar todos) só sai com MENOS de 7 dias para o
+  // vencimento; antes disso fica retido, com a observação do motivo (a régua automática segue com o D-3 dela)
+  if (tipo === 'lembrete' && comVencidos && c.cobrancaId) {
+    const dias = Number((await pool.query(`SELECT vencimento - current_date AS d FROM financeiro_cobrancas WHERE id = $1`, [c.cobrancaId])).rows[0]?.d ?? 0)
+    if (dias >= 7) {
+      const obs = `Não enviado: faltam ${dias} dias para o vencimento (${c.venc}). O lembrete só sai quando faltar menos de 7 dias.`
+      await registrar(c, tipo, 'retido', '', obs, false, obs)
+      return { leadId, tipo, envios: [{ canal: 'retido', ok: false, erro: obs }] }
+    }
+  }
   if (comVencidos) c.vencidos = await boletosVencidos(leadId, c.cobrancaId)
   const out: { canal: string; ok: boolean; erro?: string }[] = []
   const { corpo, assunto, pixAuto } = montar(tipo, c)
@@ -476,17 +486,18 @@ export async function lembradosHoje(empresaId: string): Promise<string[]> {
   return r.rows.map(x => String(x.lead_id))
 }
 // Último lembrete de cada lead (dia mais recente) e o resultado em cada canal naquele dia — coluna "Lembrete" da aba A vencer (06/11/2026)
-export async function ultimosLembretes(empresaId: string): Promise<Record<string, { quando: string; whats: boolean | null; email: boolean | null }>> {
+export async function ultimosLembretes(empresaId: string): Promise<Record<string, { quando: string; whats: boolean | null; email: boolean | null; retido?: string | null }>> {
   const r = await pool.query(
     `WITH u AS (SELECT lead_id, max(criado_em::date) AS d FROM cobranca_envios
                  WHERE tipo = 'lembrete' AND lead_id IN (SELECT id FROM leads WHERE empresa_id = $1) GROUP BY lead_id)
      SELECT u.lead_id, to_char(max(e.criado_em), 'YYYY-MM-DD"T"HH24:MI:SS') AS quando,
-            bool_or(e.ok) FILTER (WHERE e.canal = 'whatsapp') AS whats, bool_or(e.ok) FILTER (WHERE e.canal = 'email') AS email
+            bool_or(e.ok) FILTER (WHERE e.canal = 'whatsapp') AS whats, bool_or(e.ok) FILTER (WHERE e.canal = 'email') AS email,
+            (array_agg(e.erro ORDER BY e.criado_em DESC) FILTER (WHERE e.canal = 'retido'))[1] AS retido
        FROM u JOIN cobranca_envios e ON e.lead_id = u.lead_id AND e.tipo = 'lembrete' AND e.criado_em::date = u.d
       GROUP BY u.lead_id`, [empresaId]
   )
-  const out: Record<string, { quando: string; whats: boolean | null; email: boolean | null }> = {}
-  for (const x of r.rows) out[String(x.lead_id)] = { quando: String(x.quando), whats: x.whats, email: x.email }
+  const out: Record<string, { quando: string; whats: boolean | null; email: boolean | null; retido?: string | null }> = {}
+  for (const x of r.rows) out[String(x.lead_id)] = { quando: String(x.quando), whats: x.whats, email: x.email, retido: x.retido }
   return out
 }
 export async function enviarLembrete(leadId: string, cobrancaId?: string) {
@@ -520,13 +531,15 @@ export async function lembrarTodos(alvos: { leadId: string; cobrancaId?: string;
     try {
       for (let i = 0; i < alvos.length; i++) {
         if (new Date().getHours() >= 19) break
+        let retido = false
         try {
           const a = alvos[i]
-          if (a.soWhats) await enviarCobranca(a.leadId, 'lembrete', a.cobrancaId, ['whatsapp'], true)
-          else await enviarLembrete(a.leadId, a.cobrancaId)
+          const r = a.soWhats ? await enviarCobranca(a.leadId, 'lembrete', a.cobrancaId, ['whatsapp'], true) : await enviarLembrete(a.leadId, a.cobrancaId)
+          retido = r.envios.every(e => e.canal === 'retido')
         } catch { /* já lembrado hoje / sem contato: segue */ }
         cobrancaEmMassa!.feitos = i + 1
-        if (i < alvos.length - 1) await sleep(intervaloMs[0] + Math.random() * (intervaloMs[1] - intervaloMs[0]))
+        // retido (regra dos 7 dias) não saiu nada: não precisa esperar o intervalo de proteção do chip
+        if (!retido && i < alvos.length - 1) await sleep(intervaloMs[0] + Math.random() * (intervaloMs[1] - intervaloMs[0]))
       }
     } finally { cobrancaEmMassa = null }
   })()

@@ -38,9 +38,15 @@ function StatusBadge({ status, meses }: { status: string; meses: number }) {
 }
 
 // Último lembrete: data/hora e, ao lado, como saiu no WhatsApp e no e-mail (verde = enviado, vermelho = falhou, cinza = não foi)
-function LembreteCell({ l }: { l?: { quando: string; whats: boolean | null; email: boolean | null } }) {
+function LembreteCell({ l }: { l?: { quando: string; whats: boolean | null; email: boolean | null; retido?: string | null } }) {
   if (!l) return <span className="text-[11px] text-gray-600">Nunca enviado</span>
   const d = new Date(l.quando)
+  // retido pela regra dos 7 dias (06/11/2026): mostra o motivo no lugar dos canais
+  if (l.retido && l.whats == null && l.email == null) return (
+    <span title={l.retido} className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 h-5 rounded-md" style={{ background: 'rgba(251,191,36,0.12)', color: '#fbbf24' }}>
+      <AlertTriangle size={11} /> Retido {isNaN(d.getTime()) ? '' : format(d, 'dd/MM')} · {l.retido.match(/faltam \d+ dias/)?.[0] ?? 'fora do prazo'}
+    </span>
+  )
   const canal = (ok: boolean | null, Icon: typeof Mail, nome: string) => {
     const c = ok === true ? { bg: 'rgba(34,197,94,0.12)', color: '#22c55e', t: 'enviado' }
       : ok === false ? { bg: 'rgba(239,68,68,0.12)', color: '#f87171', t: 'falhou' }
@@ -91,14 +97,16 @@ export default function FinanceiroPage() {
     try {
       const res = await lembrarBoleto(lid, b?.id)
       const falha = res.envios.filter(e => !e.ok)
-      if (!res.envios.length) alert('Cliente sem WhatsApp e sem e-mail para o lembrete.')
+      const retido = res.envios.find(e => e.canal === 'retido')
+      if (retido) alert(retido.erro || 'Lembrete retido: ainda faltam 7 dias ou mais para o vencimento.')
+      else if (!res.envios.length) alert('Cliente sem WhatsApp e sem e-mail para o lembrete.')
       else if (falha.length) alert('Enviado com falha em algum canal:\n' + res.envios.map(e => `${e.ok ? '✓' : '✗'} ${e.canal}${e.erro ? ': ' + e.erro : ''}`).join('\n'))
       load()
     } catch (e) { alert('Lembrete: ' + ((e as Error).message || 'erro')) }
     finally { setLembrando(null) }
   }
   async function lembrarTodos(pendentes: number) {
-    if (!confirm(`Enviar o lembrete do honorário (com PIX e boleto) para ${pendentes} cliente(s) que ainda não foram lembrados hoje?\n\nO envio é feito aos poucos (1 a cada 1–2 minutos) para proteger o WhatsApp.`)) return
+    if (!confirm(`Enviar o lembrete do honorário (com PIX e boleto) para ${pendentes} cliente(s) que ainda não foram lembrados hoje?\n\nSó sai para quem tem vencimento em MENOS de 7 dias; os demais ficam retidos, com o motivo na coluna Lembrete.\n\nO envio é feito aos poucos (1 a cada 1–2 minutos) para proteger o WhatsApp.`)) return
     try {
       const r = await lembrarTodosBoletos()
       alert(r.iniciado ? `Lembrete iniciado para ${r.total} cliente(s). Os envios acontecem em segundo plano — acompanhe pelo contador no topo.` : 'Nenhum cliente pendente de lembrete hoje.')

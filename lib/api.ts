@@ -604,6 +604,8 @@ export interface EnviosResumo {
   pixAuto: Record<string, string> // leadId → CREATED | ACTIVE | CANCELLED | EXPIRED | REFUSED
   cobradosHoje?: string[] // leads que já receberam a cobrança manual hoje (1 por dia)
   lembradosHoje?: string[] // leads que já receberam o lembrete do boleto do mês hoje (1 por dia)
+  // último lembrete de cada lead: quando e como saiu em cada canal (true = enviado, false = falhou, null = não tentou)
+  lembretes?: Record<string, { quando: string; whats: boolean | null; email: boolean | null }>
   cobrancaEmMassa?: { total: number; feitos: number; inicio: string } | null
 }
 export interface PixAutoRow { id: string; asaas_auth_id: string; status: string; start_date: string | null; valor: number; payload: string | null; encoded_image: string | null; expira_em: string | null }

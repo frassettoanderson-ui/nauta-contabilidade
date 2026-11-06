@@ -3,7 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { empresaAtivaId } from '@/lib/tenant'
 import pool from '@/lib/db'
-import { enviarCobranca, listEnvios, resumoEnvios, whatsConfigurado, emailConfigurado, cobradosHoje, enviarCobrancaManual, cobrarTodos, statusCobrancaEmMassa, lembradosHoje, enviarLembrete, lembrarTodos, lembradosSoEmailHoje, type TipoEnvio } from '@/lib/cobranca-envio'
+import { enviarCobranca, listEnvios, resumoEnvios, whatsConfigurado, emailConfigurado, cobradosHoje, enviarCobrancaManual, cobrarTodos, statusCobrancaEmMassa, lembradosHoje, enviarLembrete, lembrarTodos, lembradosSoEmailHoje, ultimosLembretes, type TipoEnvio } from '@/lib/cobranca-envio'
 import { listFinanceiro } from '@/lib/leads'
 import { getOrCreatePixAuto, cancelarPixAuto, getPixAuto } from '@/lib/pix-automatico'
 
@@ -31,7 +31,7 @@ export async function GET(req: NextRequest) {
   const pixAuto: Record<string, string> = {}
   for (const r of pa.rows) pixAuto[String(r.lead_id)] = String(r.status)
   return NextResponse.json({ whats: whatsConfigurado(), email: emailConfigurado(), envios: await resumoEnvios(g.empresaId!), pixAuto,
-    cobradosHoje: await cobradosHoje(g.empresaId!), lembradosHoje: await lembradosHoje(g.empresaId!), cobrancaEmMassa: statusCobrancaEmMassa() })
+    cobradosHoje: await cobradosHoje(g.empresaId!), lembradosHoje: await lembradosHoje(g.empresaId!), lembretes: await ultimosLembretes(g.empresaId!), cobrancaEmMassa: statusCobrancaEmMassa() })
 }
 
 // POST { leadId, tipo }            → envia cobrança agora (WhatsApp + e-mail se configurado)

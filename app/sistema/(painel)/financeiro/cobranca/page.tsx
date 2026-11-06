@@ -37,6 +37,29 @@ function StatusBadge({ status, meses }: { status: string; meses: number }) {
   )
 }
 
+// Último lembrete: data/hora e, ao lado, como saiu no WhatsApp e no e-mail (verde = enviado, vermelho = falhou, cinza = não foi)
+function LembreteCell({ l }: { l?: { quando: string; whats: boolean | null; email: boolean | null } }) {
+  if (!l) return <span className="text-[11px] text-gray-600">Nunca enviado</span>
+  const d = new Date(l.quando)
+  const canal = (ok: boolean | null, Icon: typeof Mail, nome: string) => {
+    const c = ok === true ? { bg: 'rgba(34,197,94,0.12)', color: '#22c55e', t: 'enviado' }
+      : ok === false ? { bg: 'rgba(239,68,68,0.12)', color: '#f87171', t: 'falhou' }
+      : { bg: 'rgba(100,116,139,0.12)', color: '#64748b', t: 'não enviado' }
+    return (
+      <span title={`${nome}: ${c.t}`} className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 h-5 rounded-md" style={{ background: c.bg, color: c.color }}>
+        <Icon size={11} /> {ok === true ? <Check size={10} /> : ok === false ? <X size={10} /> : '—'}
+      </span>
+    )
+  }
+  return (
+    <div className="flex items-center gap-1.5">
+      <span className="text-[11px] text-gray-400 mr-1">{isNaN(d.getTime()) ? '—' : format(d, 'dd/MM HH:mm')}</span>
+      {canal(l.whats, MessageCircle, 'WhatsApp')}
+      {canal(l.email, Mail, 'E-mail')}
+    </div>
+  )
+}
+
 function msgCobranca(nome: string, meses: number) {
   const ref = meses > 1 ? `${meses} meses de honorário` : 'o honorário do mês vigente'
   return `Olá ${primeiroNome(nome)}, tudo bem? 😊\n\nAqui é da *Nauta Contabilidade*. Identificamos que ${ref} está em aberto.\n\nVocê poderia, por gentileza, nos informar uma previsão para o pagamento? Se precisar de segunda via ou de qualquer ajuda, é só nos chamar.\n\nDesde já agradecemos! 🙏`
@@ -141,9 +164,8 @@ export default function FinanceiroPage() {
   const hojeISO = format(new Date(), 'yyyy-MM-dd')
   // 05/11/2026: quem tem honorário vencido também aparece aqui (o "Enviar link" leva o aviso e os dois boletos)
   const aVencer = (r: Row) => !ehNauta(r) && boleto(r)?.status === 'PENDING' && s(boleto(r)?.vencimento) >= hojeISO
-  const listaAVencer = base.filter(aVencer)
+  const filtradosAVencer = base.filter(aVencer)
     .filter(r => !busca.trim() || [r.emp_nome, r.responsavel, r.lead_nome].some(v => s(v).toLowerCase().includes(busca.toLowerCase())))
-    .sort((a, b) => s(boleto(a)?.vencimento).localeCompare(s(boleto(b)?.vencimento)))
   const mesNome = format(new Date(), 'MMMM', { locale: ptBR })
   // "Em aberto" = honorário × meses em atraso (soma o que está devendo, não só 1 mês).
   const totalEmAberto = base.filter(r => emAtraso(r) && atrasado(r)).reduce((s2, r) => s2 + Number(r.valor_honorario || 0) * Math.max(1, Number(r.meses_atraso || 1)), 0)
@@ -158,25 +180,31 @@ export default function FinanceiroPage() {
   const COLS: { label: string; key: string | null }[] = [
     { label: 'Empresa', key: 'empresa' }, { label: 'Honorário', key: 'honorario' },
     { label: 'Vencimento', key: 'vencimento' },
-    { label: 'Status', key: 'status' }, { label: 'Cobrança Asaas', key: null }, { label: '', key: null },
+    { label: 'Status', key: 'status' },
+    // 06/11/2026 (usuário): organizar A vencer pela data do lembrete e mostrar se saiu por WhatsApp e e-mail
+    ...(aba === 'avencer' ? [{ label: 'Lembrete', key: 'lembrete' }] : []),
+    { label: 'Cobrança Asaas', key: null }, { label: '', key: null },
   ]
   const sortKey = (r: Row, key: string): string | number => {
     switch (key) {
       case 'empresa': return (s(r.emp_nome) || s(r.lead_nome)).toLowerCase()
       case 'responsavel': return s(r.responsavel).toLowerCase()
       case 'telefone': return s(r.emp_telefone) || s(r.whatsapp)
-      case 'honorario': return Number(r.valor_honorario ?? 0)
-      case 'vencimento': return s(r.proximo_vencimento)
+      case 'honorario': return Number((aba === 'avencer' ? boleto(r)?.valor : null) ?? r.valor_honorario ?? 0)
+      case 'vencimento': return s(aba === 'avencer' ? boleto(r)?.vencimento : r.proximo_vencimento)
+      case 'lembrete': return s(envios?.lembretes?.[s(r.lead_id)]?.quando)
       case 'prazo': return s(r.prazo_prometido)
       case 'status': return ({ atrasado: 0, a_vencer: 1, em_dia: 2 } as Record<string, number>)[s(r.status_global || r.financeiro_status)] ?? 9
       default: return ''
     }
   }
-  const sorted = [...filtered].sort((a, b) => {
+  const ordenar = (a: Row, b: Row) => {
     const va = sortKey(a, sort.key), vb = sortKey(b, sort.key)
     if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * sort.dir
     return String(va).localeCompare(String(vb), 'pt-BR', { numeric: true }) * sort.dir
-  })
+  }
+  const sorted = [...filtered].sort(ordenar)
+  const listaAVencer = [...filtradosAVencer].sort(ordenar)
   const toggleSort = (key: string) => setSort(cur => cur.key === key ? { key, dir: (cur.dir === 1 ? -1 : 1) } : { key, dir: 1 })
 
   return (
@@ -236,7 +264,7 @@ export default function FinanceiroPage() {
       {/* Abas por escritório */}
       <div className="flex items-end gap-1 mb-5 border-b" style={{ borderColor: 'var(--sys-border)' }}>
         {([['atuan', 'Vencidos', qtdAtuan], ['avencer', 'A vencer', base.filter(aVencer).length], ['nauta', 'Nauta Contabilidade', qtdNauta]] as const).map(([id, label, n]) => (
-          <button key={id} onClick={() => setAba(id)}
+          <button key={id} onClick={() => { setAba(id); if (id === 'avencer') setSort({ key: 'lembrete', dir: -1 }) }}
             className="px-4 py-2.5 text-sm font-bold -mb-px border-b-2 transition-colors"
             style={{ borderColor: aba === id ? '#F47920' : 'transparent', color: aba === id ? '#F47920' : '#64748b' }}>
             {label} <span className="ml-1 text-[11px] font-semibold opacity-70">{rows ? n : '·'}</span>
@@ -286,6 +314,7 @@ export default function FinanceiroPage() {
                     <td className="px-4 py-3 text-[#22c55e] font-bold">{money(bol ? bol.valor : r.valor_honorario)}</td>
                     <td className="px-4 py-3 text-gray-400">{dataBR(bol ? bol.vencimento : r.proximo_vencimento)}</td>
                     <td className="px-4 py-3"><StatusBadge status={bol && !atrasado(r) ? 'a_vencer' : s(r.status_global || r.financeiro_status)} meses={meses} /></td>
+                    {aba === 'avencer' && <td className="px-4 py-3"><LembreteCell l={envios?.lembretes?.[s(r.lead_id)]} /></td>}
                     <td className="px-4 py-3" onClick={e => e.stopPropagation()}>
                       {aba === 'nauta' ? <span className="text-[11px] text-gray-500">Cobrança manual</span> : (
                         <AsaasCell item={asaas?.resumo[s(r.lead_id)]} configurado={!!asaas?.configurado} pixAuto={envios?.pixAuto[s(r.lead_id)]}

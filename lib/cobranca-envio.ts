@@ -475,6 +475,20 @@ export async function lembradosHoje(empresaId: string): Promise<string[]> {
   )
   return r.rows.map(x => String(x.lead_id))
 }
+// Último lembrete de cada lead (dia mais recente) e o resultado em cada canal naquele dia — coluna "Lembrete" da aba A vencer (06/11/2026)
+export async function ultimosLembretes(empresaId: string): Promise<Record<string, { quando: string; whats: boolean | null; email: boolean | null }>> {
+  const r = await pool.query(
+    `WITH u AS (SELECT lead_id, max(criado_em::date) AS d FROM cobranca_envios
+                 WHERE tipo = 'lembrete' AND lead_id IN (SELECT id FROM leads WHERE empresa_id = $1) GROUP BY lead_id)
+     SELECT u.lead_id, to_char(max(e.criado_em), 'YYYY-MM-DD"T"HH24:MI:SS') AS quando,
+            bool_or(e.ok) FILTER (WHERE e.canal = 'whatsapp') AS whats, bool_or(e.ok) FILTER (WHERE e.canal = 'email') AS email
+       FROM u JOIN cobranca_envios e ON e.lead_id = u.lead_id AND e.tipo = 'lembrete' AND e.criado_em::date = u.d
+      GROUP BY u.lead_id`, [empresaId]
+  )
+  const out: Record<string, { quando: string; whats: boolean | null; email: boolean | null }> = {}
+  for (const x of r.rows) out[String(x.lead_id)] = { quando: String(x.quando), whats: x.whats, email: x.email }
+  return out
+}
 export async function enviarLembrete(leadId: string, cobrancaId?: string) {
   const ja = await pool.query(
     `SELECT 1 FROM cobranca_envios WHERE lead_id = $1 AND tipo = 'lembrete' AND ok = true AND criado_em::date = current_date LIMIT 1`, [leadId]

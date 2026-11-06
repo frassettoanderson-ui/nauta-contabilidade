@@ -244,7 +244,7 @@ export async function sincronizarLead(leadId: string) {
   const d = await dadosLead(leadId)
   // Clientes da Nauta Contabilidade são cobrados manualmente — ficam fora do Asaas/régua.
   if ((d.contabilidade || 'atuan') === 'nauta') return { leadId, ok: true, pulado: 'nauta (cobrança manual)' }
-  if (d.situacao === 'inativo') { await cancelarAssinatura(leadId); return { leadId, ok: true, cancelado: true } }
+  if (d.situacao === 'inativo') { const r = await encerrarCobrancasFuturas(leadId); return { leadId, ok: true, cancelado: true, excluidas: r.excluidas } }
   if (!(Number(d.valor_honorario) > 0)) throw new Error('Lead sem honorário definido')
   // Assinatura nova só nasce perto do 1º vencimento: o boleto registrado aparece na hora no DDA
   // do cliente, então quem começa a pagar daqui a semanas não pode ver boleto antes da hora.
@@ -268,6 +268,31 @@ export async function cancelarAssinatura(leadId: string) {
     await pool.query(`UPDATE leads SET asaas_subscription_id = NULL WHERE id = $1`, [leadId])
   }
   return { ok: true }
+}
+
+// Cliente inativado ("Ativa? Não" no cadastro — 06/11/2026, usuário): exclui TODAS as cobranças para frente.
+// Cancela a assinatura (não gera mais boleto) e apaga no Asaas as cobranças pendentes que ainda não venceram
+// (honorário e avulso). As já vencidas ficam (continuam devidas).
+export async function encerrarCobrancasFuturas(leadId: string) {
+  await cancelarAssinatura(leadId)
+  const r = await pool.query(
+    `SELECT id, asaas_payment_id FROM financeiro_cobrancas WHERE lead_id = $1 AND status = 'PENDING' AND vencimento >= current_date`, [leadId]
+  )
+  let excluidas = 0
+  for (const c of r.rows) {
+    if (c.asaas_payment_id) {
+      try { await api(`/payments/${c.asaas_payment_id}`, { method: 'DELETE' }) }
+      catch (e) {
+        // já removida no Asaas: segue; qualquer outro erro interrompe (não marca como excluída o que continua lá)
+        const p = await api<{ deleted?: boolean }>(`/payments/${c.asaas_payment_id}`).catch(() => null)
+        if (!p?.deleted) throw e
+      }
+    }
+    await pool.query(`UPDATE financeiro_cobrancas SET status = 'DELETED', atualizado_em = now() WHERE id = $1`, [c.id])
+    excluidas++
+  }
+  emitCrmChange()
+  return { ok: true, excluidas }
 }
 
 // Baixa manual (cliente pagou fora do Asaas: PIX direto, dinheiro…): avisa o Asaas que as

@@ -155,6 +155,8 @@ function montar(tipo: TipoEnvio, c: Ctx) {
       ...c.vencidos.map(v => `• Venceu em *${v.venc}* · *${brl(v.valor)}*`),
       '',
       `Seguem abaixo ${um ? 'os dois boletos' : 'todos os boletos'}: o vencido e o do mês.`,
+      // 06/11/2026 (usuário): deixar claro que o PIX é só do mês
+      ...(c.pix ? [`💡 A chave PIX paga *somente o honorário do mês*. ${um ? 'O vencido é pago pelo link *Boleto vencido*' : 'Os vencidos são pagos pelos links *Boleto vencido*'}.`] : []),
       '',
     ]
     const linhas = corpo.split('\n')
@@ -479,8 +481,12 @@ export async function enviarLembrete(leadId: string, cobrancaId?: string) {
   )
   if (ja.rows[0]) throw new Error('Este cliente já recebeu o lembrete hoje')
   // 05/11/2026 (usuário): quem tem honorário vencido recebe o aviso e os dois boletos (o vencido e o do mês)
-  return enviarCobranca(leadId, 'lembrete', cobrancaId, ['whatsapp', 'email'], true)
+  return enviarCobranca(leadId, 'lembrete', cobrancaId, canaisLembrete(), true)
 }
+// 06/11/2026 (usuário): "não enviar para o e-mail hoje, somente para o WhatsApp" (o e-mail já saiu em 05/11)
+const LEMBRETE_SO_WHATS_ATE = '2026-11-06'
+const canaisLembrete = (): ('whatsapp' | 'email')[] =>
+  new Date().toLocaleDateString('sv-SE') <= LEMBRETE_SO_WHATS_ATE ? ['whatsapp'] : ['whatsapp', 'email']
 // "Lembrar todos": em segundo plano, com intervalo entre clientes (usa o mesmo contador do "Cobrar todos")
 // Lembrados hoje só por e-mail (o WhatsApp falhou) — o "Lembrar todos" reenvia só o WhatsApp para eles (05/11/2026)
 export async function lembradosSoEmailHoje(empresaId: string): Promise<{ leadId: string; cobrancaId?: string }[]> {

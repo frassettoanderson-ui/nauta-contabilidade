@@ -27,7 +27,7 @@ interface Acesso {
 interface Dados {
   robos: Robo[]; grupos: { id: string; nome: string }[]; admin: boolean; acoes?: string[]; agora: number;
   servidor_lido?: string; sem_cadastro?: { nome: string; onde: string; detalhe?: string }[]; contagem?: Record<string, number>;
-  avisos?: Aviso[]; acessos?: Acesso[];
+  avisos?: Aviso[]; acessos?: Acesso[]; email?: string;
 }
 const TIPOS_AVISO: Record<string, { rot: string; cor: string }> = {
   erro: { rot: 'Erro', cor: '#fb7185' }, entrega: { rot: 'Envio ao cliente', cor: '#fbbf24' }, manutencao: { rot: 'Informativo', cor: '#94a3b8' },
@@ -269,6 +269,12 @@ export default function Robos() {
                       {probl ? `${probl} precisam de atenção` : 'todos em dia'}{dados.admin ? ' · a senha salva nunca volta para a tela' : ' · só o administrador pode alterar'}
                     </em>
                   </div>
+                  {!dados.admin && (
+                    <p className="mb-2 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-[.8rem] text-amber-100">
+                      Você entrou como <b>{dados.email || 'usuário sem e-mail'}</b>, que não está na lista de administradores dos robôs.
+                      Peça ao Claude para liberar este e-mail e os campos para digitar a senha aparecem aqui.
+                    </p>
+                  )}
                   <div className="grid gap-2.5" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(280px,1fr))' }}>
                     {dados.acessos!.map((a) => {
                       const cor = COR_ACESSO[a.estado] ?? '#94a3b8';

@@ -16,10 +16,25 @@ interface Robo {
   texto: string; cliente?: string; depende?: string[]; ultima_txt?: string; proxima_txt?: string;
   controle: { rodar?: boolean; pausar?: boolean; retomar?: boolean };
 }
+// 07/11/2026 (usuário): avisos e erros dos robôs (não vão mais ao grupo do WhatsApp) e senhas/acessos que eles usam
+interface Aviso {
+  id: string; tipo: string; texto: string; primeiro: number; ultimo: number; vezes: number; resolvido?: number; por?: string;
+}
+interface Acesso {
+  id: string; nome: string; usa: string; estado: string; texto: string; atualizado: number | null; teste: boolean;
+  campos: { k: string; rot: string; segredo: boolean; preenchido: boolean; valor: string }[];
+}
 interface Dados {
   robos: Robo[]; grupos: { id: string; nome: string }[]; admin: boolean; acoes?: string[]; agora: number;
   servidor_lido?: string; sem_cadastro?: { nome: string; onde: string; detalhe?: string }[]; contagem?: Record<string, number>;
+  avisos?: Aviso[]; acessos?: Acesso[];
 }
+const TIPOS_AVISO: Record<string, { rot: string; cor: string }> = {
+  erro: { rot: 'Erro', cor: '#fb7185' }, entrega: { rot: 'Envio ao cliente', cor: '#fbbf24' }, manutencao: { rot: 'Informativo', cor: '#94a3b8' },
+};
+const COR_ACESSO: Record<string, string> = { ok: '#22d3a6', erro: '#fb7185', vazio: '#fbbf24' };
+const ROT_ACESSO: Record<string, string> = { ok: 'Funcionando', erro: 'Com problema', vazio: 'Falta preencher' };
+const quando = (ts?: number | null) => (ts ? new Date(ts * 1000).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
 
 const INTERVALO = 30000;
 const ESTADOS: Record<string, { rot: string; cor: string; peso: number }> = {
@@ -67,7 +82,28 @@ export default function Robos() {
   const [busca, setBusca] = useState('');
   const [abertos, setAbertos] = useState<Record<string, boolean>>({});
   const [agindo, setAgindo] = useState<string | null>(null);
+  const [verResolvidos, setVerResolvidos] = useState(false);
+  const [form, setForm] = useState<Record<string, Record<string, string>>>({});  // o que está sendo digitado em Senhas e acessos
   const ocupado = useRef(false);
+
+  async function resolverAviso(a: Aviso) {
+    ocupado.current = true; setAgindo('aviso' + a.id);
+    try { const res = await api.post<{ msg?: string }>('/atuan/robos/aviso', { id: a.id }); toast('ok', res?.msg || 'Feito.'); }
+    catch (e) { toast('erro', erroMsg(e)); }
+    finally { ocupado.current = false; setAgindo(null); carregar(); }
+  }
+
+  async function salvarAcesso(a: Acesso) {
+    const valores = Object.fromEntries(Object.entries(form[a.id] || {}).filter(([, v]) => v.trim() !== ''));
+    if (!Object.keys(valores).length) { toast('erro', 'Nada mudou: digite o que quer atualizar.'); return; }
+    ocupado.current = true; setAgindo('acesso' + a.id);
+    try {
+      const res = await api.post<{ msg?: string; ok?: boolean }>('/atuan/robos/acesso', { id: a.id, valores });
+      toast(res?.ok === false ? 'erro' : 'ok', res?.msg || 'Salvo.');
+      setForm((f) => ({ ...f, [a.id]: {} }));
+    } catch (e) { toast('erro', erroMsg(e)); }
+    finally { ocupado.current = false; setAgindo(null); setTimeout(carregar, 1000); }
+  }
 
   const carregar = useCallback(async () => {
     if (ocupado.current) return;
@@ -188,6 +224,88 @@ export default function Robos() {
                 <ul className="text-[.85rem] text-rose-100">{dados.sem_cadastro.map((x, i) => <li key={i}><b>{x.nome}</b> — {x.onde}{x.detalhe ? ` · ${x.detalhe}` : ''}</li>)}</ul>
               </div>
             )}
+
+            {(() => {
+              const todos = dados.avisos ?? [];
+              const abertosAv = todos.filter((a) => !a.resolvido);
+              const lista = verResolvidos ? todos : abertosAv;
+              return (
+                <section className={`mt-5 rounded-2xl border px-4 py-3.5 ${abertosAv.length ? 'border-rose-400/50 bg-rose-400/[.07]' : 'border-slate-400/15 bg-white/5'}`}>
+                  <div className="mb-2 flex flex-wrap items-center gap-2.5">
+                    <h3 className="text-base font-semibold text-white">{abertosAv.length ? '⚠ Avisos e erros dos robôs' : '✅ Avisos e erros dos robôs'}</h3>
+                    <em className="text-[.8rem] not-italic text-slate-400">{abertosAv.length ? `${abertosAv.length} em aberto` : 'nada em aberto'} · antes iam para o grupo do WhatsApp</em>
+                    <span className="h-px flex-1" style={{ background: 'linear-gradient(90deg,rgba(103,232,249,.5),transparent)' }} />
+                    <button onClick={() => setVerResolvidos((v) => !v)} className={BTN}>{verResolvidos ? 'Esconder resolvidos' : 'Ver resolvidos (7 dias)'}</button>
+                  </div>
+                  {lista.length ? lista.map((a) => {
+                    const t = TIPOS_AVISO[a.tipo] ?? TIPOS_AVISO.manutencao;
+                    return (
+                      <div key={a.id} className="flex items-start gap-3 border-t border-dashed border-slate-400/15 py-2.5 first:border-t-0">
+                        <span className="mt-0.5 shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[.68rem]" style={{ color: t.cor, borderColor: t.cor + '66', background: t.cor + '22' }}>{t.rot}</span>
+                        <p className={`min-w-0 flex-1 break-words text-[.85rem] leading-snug ${a.resolvido ? 'text-slate-500 line-through' : 'text-slate-100'}`}>
+                          {a.texto}
+                          <small className="mt-0.5 block text-[.74rem] text-slate-400 no-underline">
+                            {a.vezes > 1 ? `${a.vezes} vezes · desde ${quando(a.primeiro)} · última ` : ''}{quando(a.ultimo)}
+                            {a.resolvido ? ` · resolvido por ${a.por || '—'} em ${quando(a.resolvido)}` : ''}
+                          </small>
+                        </p>
+                        {!a.resolvido && dados.admin && (
+                          <button onClick={() => resolverAviso(a)} disabled={!!agindo} className={BTN}>✓ Resolvido</button>
+                        )}
+                      </div>
+                    );
+                  }) : <div className="py-2 text-[.85rem] text-slate-400">Nenhum aviso em aberto. Quando um robô der erro, ficar parado ou um envio ao cliente falhar, aparece aqui.</div>}
+                </section>
+              );
+            })()}
+
+            {!!dados.acessos?.length && (() => {
+              const probl = dados.acessos!.filter((a) => a.estado !== 'ok').length;
+              return (
+                <section className={`mt-4 rounded-2xl border px-4 py-3.5 ${probl ? 'border-rose-400/50 bg-rose-400/[.07]' : 'border-slate-400/15 bg-white/5'}`}>
+                  <div className="mb-2 flex flex-wrap items-center gap-2.5">
+                    <h3 className="text-base font-semibold text-white">🔑 Senhas e acessos dos robôs</h3>
+                    <em className="text-[.8rem] not-italic text-slate-400">
+                      {probl ? `${probl} precisam de atenção` : 'todos em dia'}{dados.admin ? ' · a senha salva nunca volta para a tela' : ' · só o administrador pode alterar'}
+                    </em>
+                  </div>
+                  <div className="grid gap-2.5" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(280px,1fr))' }}>
+                    {dados.acessos!.map((a) => {
+                      const cor = COR_ACESSO[a.estado] ?? '#94a3b8';
+                      return (
+                        <div key={a.id} className="relative overflow-hidden rounded-xl border border-slate-400/15 bg-white/[.03] p-3">
+                          <span className="absolute bottom-0 left-0 top-0 w-[3px]" style={{ background: cor }} />
+                          <h4 className="flex items-center gap-2 text-[.9rem] font-semibold text-white">
+                            <span className="h-[9px] w-[9px] shrink-0 rounded-full" style={{ background: cor, boxShadow: `0 0 10px ${cor}` }} />{a.nome}
+                          </h4>
+                          <div className="mt-1 text-[.76rem] text-slate-400"><span style={{ color: cor }}>{ROT_ACESSO[a.estado] ?? a.estado}</span> · {a.texto}</div>
+                          <div className="mt-1 text-[.76rem] text-slate-400">Usado por: {a.usa}{a.atualizado ? ` · atualizado ${quando(a.atualizado)}` : ''}</div>
+                          {dados.admin && (
+                            <>
+                              {a.campos.map((c) => (
+                                <label key={c.k} className="mt-2 block text-[.74rem] text-slate-400">{c.rot}
+                                  <input type={c.segredo ? 'password' : 'text'} autoComplete={c.segredo ? 'new-password' : 'off'}
+                                    value={form[a.id]?.[c.k] ?? (c.segredo ? '' : c.valor)}
+                                    onFocus={() => { ocupado.current = true; }} onBlur={() => { ocupado.current = !!agindo; }}
+                                    onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, [a.id]: { ...(f[a.id] || {}), [c.k]: v } })); }}
+                                    placeholder={c.segredo ? (c.preenchido ? '•••••• (deixe em branco para manter)' : 'digite a senha') : c.valor}
+                                    className="mt-1 w-full rounded-lg border border-slate-400/15 bg-white/5 px-2.5 py-2 text-[.85rem] text-white outline-none placeholder:text-slate-500" />
+                                </label>
+                              ))}
+                              <div className="flex flex-wrap gap-2 pt-2">
+                                <button onClick={() => salvarAcesso(a)} disabled={!!agindo} className={BTN}>
+                                  {agindo === 'acesso' + a.id ? 'Salvando…' : a.teste ? '💾 Salvar e testar o login' : '💾 Salvar'}
+                                </button>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              );
+            })()}
 
             <div className="mb-1.5 mt-5 flex flex-wrap items-center gap-2.5">
               <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar robô (ex.: guias, WhatsApp, Domínio)"

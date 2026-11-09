@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api, ApiError, getAccessToken } from '../../lib/api';
+import { api, ApiError, getAccessToken, BASE } from '../../lib/api';
 import { Spinner, useToast } from '../../components/ui';
 import type { RoboJob, EmpresaLista, Obrigacao } from '../../lib/tipos';
 
@@ -31,7 +31,7 @@ export default function Revisao() {
   }, []);
 
   async function previa(jobId: string) {
-    const res = await fetch(`/api/v1/robo/jobs/${jobId}/arquivo`, { headers: { Authorization: `Bearer ${getAccessToken()}` } });
+    const res = await fetch(`${BASE}/robo/jobs/${jobId}/arquivo`, { headers: { Authorization: `Bearer ${getAccessToken()}` } });
     if (!res.ok) return toast('erro', 'Arquivo indisponivel.');
     const blob = await res.blob();
     window.open(URL.createObjectURL(blob), '_blank');

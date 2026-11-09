@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, ApiError, getAccessToken } from '../../lib/api';
+import { api, ApiError, getAccessToken, BASE } from '../../lib/api';
 import { useAuth, temPermissao } from '../../lib/auth';
 import { Badge, Modal, Spinner, useToast } from '../../components/ui';
 import type { DocumentoGED, Protocolo, Contato } from '../../lib/tipos';
@@ -73,7 +73,7 @@ export default function AbaDocumentos({ empresaId }: { empresaId: string }) {
         <div className="flex gap-2">
           <input className="input w-48" placeholder="Buscar arquivo..." value={busca} onChange={(e) => setBusca(e.target.value)} />
           <button className="btn-ghost border border-slate-300" onClick={() => setVerProtocolos(true)}>Protocolos</button>
-          <button className="btn-ghost border border-slate-300" onClick={() => baixarArquivo(`/api/v1/ged/empresa/${empresaId}/zip?raiz=${raiz}`, 'documentos.zip')}>Baixar tudo (zip)</button>
+          <button className="btn-ghost border border-slate-300" onClick={() => baixarArquivo(`${BASE}/ged/empresa/${empresaId}/zip?raiz=${raiz}`, 'documentos.zip')}>Baixar tudo (zip)</button>
         </div>
       </div>
 
@@ -94,7 +94,7 @@ export default function AbaDocumentos({ empresaId }: { empresaId: string }) {
                 {itens.map((d) => (
                   <div key={d.id} className="flex items-center justify-between px-4 py-2 text-sm">
                     <div>
-                      <button className="text-marca-600 hover:underline" onClick={() => baixarArquivo(`/api/v1/ged/${d.id}/download`, d.nomeArquivo)}>{d.nomeArquivo}</button>
+                      <button className="text-marca-600 hover:underline" onClick={() => baixarArquivo(`${BASE}/ged/${d.id}/download`, d.nomeArquivo)}>{d.nomeArquivo}</button>
                       <span className="ml-2 text-xs text-slate-400">{formatarBytes(d.tamanho)} · {dataBR(d.createdAt)}</span>
                       {d.origem !== 'MANUAL' && <Badge className="ml-2 bg-blue-50 text-blue-700">{d.origem}</Badge>}
                     </div>

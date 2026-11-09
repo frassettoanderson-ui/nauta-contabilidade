@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Save, ChevronDown, ChevronRight, Eye, EyeOff, Trash2, User } from 'lucide-react';
-import { api, ApiError, getAccessToken } from '../lib/api';
+import { api, ApiError, getAccessToken, BASE } from '../lib/api';
 import { Spinner, useToast, InfoHint } from '../components/ui';
 
 const INP = 'block w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-[13px] text-slate-700 outline-none focus:border-marca-400 focus:ring-1 focus:ring-marca-100';
@@ -166,7 +166,7 @@ export default function Perfil() {
             <div>
               <label className={LBL}>Foto de perfil atual</label>
               {temFoto ? (
-                <button onClick={() => verImagem('/api/v1/auth/perfil/foto')} className="block"><img src={`/api/v1/auth/perfil/foto?t=${Date.now()}`} alt="Foto" className="h-28 w-28 rounded border border-slate-200 object-cover" /></button>
+                <button onClick={() => verImagem(`${BASE}/auth/perfil/foto`)} className="block"><img src={`${BASE}/auth/perfil/foto?t=${Date.now()}`} alt="Foto" className="h-28 w-28 rounded border border-slate-200 object-cover" /></button>
               ) : (
                 <div className="flex h-28 w-28 items-center justify-center rounded border border-slate-200 bg-white"><User size={48} className="text-slate-700" /></div>
               )}
@@ -193,7 +193,7 @@ export default function Perfil() {
             <div>
               <div className="mb-1 flex items-center gap-2 text-[12px] font-medium text-slate-600">Assinatura Atual {temAssinatura && <button onClick={() => setTemAssinatura(false)} className="text-red-400 hover:text-red-600"><Trash2 size={13} /></button>}</div>
               {temAssinatura ? (
-                <button onClick={() => verImagem('/api/v1/auth/perfil/assinatura')}><img src={`/api/v1/auth/perfil/assinatura?t=${Date.now()}`} alt="Assinatura" className="max-h-32 rounded border border-slate-200 bg-white object-contain p-1" /></button>
+                <button onClick={() => verImagem(`${BASE}/auth/perfil/assinatura`)}><img src={`${BASE}/auth/perfil/assinatura?t=${Date.now()}`} alt="Assinatura" className="max-h-32 rounded border border-slate-200 bg-white object-contain p-1" /></button>
               ) : <span className="text-[12px] text-slate-400">Sem assinatura.</span>}
             </div>
           </div>

@@ -5,7 +5,7 @@ import {
   MapPin, MessageCircle, Tag as TagIcon, CheckSquare, Users, List, LayoutTemplate, CheckCircle2,
   MessagesSquare, Network, Paperclip, Plus, Smartphone, History, Mail, Check, X, Printer, Loader2, DollarSign,
 } from 'lucide-react';
-import { api, ApiError, getAccessToken } from '../../lib/api';
+import { api, ApiError, getAccessToken, BASE } from '../../lib/api';
 import { useAuth, temPermissao } from '../../lib/auth';
 import { Spinner, useToast, CampoSenha } from '../../components/ui';
 import type {
@@ -15,7 +15,7 @@ import { formatarIdent, formatarBytes, LABEL_TIPO_IDENT } from '../../lib/tipos'
 import SecObrigacoes from './SecObrigacoes';
 import { gerarFichaPdf } from '../../lib/fichaPdf';
 import SecContratoSocios from './SecContratoSocios';
-import { FileSignature } from 'lucide-react';
+import { FileSignature, Download, ExternalLink } from 'lucide-react';
 import { maskPhone } from '../../../lib/form-masks';
 
 const INP = 'block w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-[13px] text-slate-700 outline-none focus:border-marca-400 focus:ring-1 focus:ring-marca-100';
@@ -1154,13 +1154,18 @@ function SecAnexos({ empresa, departamentos, onMudou }: { empresa: EmpresaDetalh
     try { await api.upload(`/empresas/${empresa.id}/anexos`, fd); setArquivo(null); setDescricao(''); toast('ok', 'Arquivo anexado.'); onMudou(); }
     catch (err) { toast('erro', err instanceof ApiError ? err.message : 'Erro'); } finally { setEnviando(false); }
   }
-  async function baixar(anexoId: string, nome: string) {
-    const res = await fetch(`/api/v1/empresas/${empresa.id}/anexos/${anexoId}/download`, { headers: { Authorization: `Bearer ${getAccessToken()}` } });
+  // abrir=true: abre numa aba (visualizar); senão baixa com o nome original
+  async function baixar(anexoId: string, nome: string, abrir = false) {
+    const res = await fetch(`${BASE}/empresas/${empresa.id}/anexos/${anexoId}/download`, { headers: { Authorization: `Bearer ${getAccessToken()}` } });
     if (!res.ok) return toast('erro', 'Falha no download.');
     const blob = await res.blob(); const url = URL.createObjectURL(blob);
+    if (abrir) { window.open(url, '_blank'); setTimeout(() => URL.revokeObjectURL(url), 60000); return; }
     const a = document.createElement('a'); a.href = url; a.download = nome; a.click(); URL.revokeObjectURL(url);
   }
   async function remover(anexoId: string) { try { await api.del(`/empresas/${empresa.id}/anexos/${anexoId}`); onMudou(); } catch (e) { toast('erro', e instanceof ApiError ? e.message : 'Erro'); } }
+  // contrato assinado (o mais recente) vai no topo da lista e no quadro de destaque
+  const contrato = empresa.anexos.find((a) => /contrato/i.test(a.nomeArquivo) && /assinad/i.test(a.nomeArquivo)) ?? empresa.anexos.find((a) => /contrato/i.test(a.nomeArquivo));
+  const ordenados = contrato ? [contrato, ...empresa.anexos.filter((a) => a.id !== contrato.id)] : empresa.anexos;
   return (
     <div className="space-y-3">
       {/* Senha do certificado digital da empresa (e-CNPJ) */}
@@ -1183,12 +1188,39 @@ function SecAnexos({ empresa, departamentos, onMudou }: { empresa: EmpresaDetalh
           <button onClick={adicionar} disabled={enviando} className="flex items-center gap-2 rounded bg-marca-500 px-4 py-2 text-sm font-medium text-white hover:bg-marca-600 disabled:opacity-50"><Plus size={15} /> Adicionar</button>
         </div>
       )}
-      <div className="flex items-center justify-between border-b border-slate-200 pb-1 text-[12px] font-bold text-slate-600"><span className="flex items-center gap-1">Departamentos / Arquivos <Search size={13} className="text-marca-500" /></span><span>Qtde</span></div>
+      {/* Contrato de prestação de serviços assinado — em destaque (vem do onboarding como "Contrato assinado.pdf") */}
+      {contrato ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3">
+          <FileSignature size={28} className="shrink-0 text-emerald-600" />
+          <div className="min-w-0 flex-1">
+            <div className="text-[13px] font-semibold text-emerald-800">Contrato de prestação de serviços — assinado</div>
+            <div className="truncate text-[12px] text-emerald-700">{contrato.nomeArquivo} · anexado em {new Date(contrato.createdAt).toLocaleDateString('pt-BR')} · {formatarBytes(contrato.tamanho)}</div>
+          </div>
+          <div className="flex gap-2">
+            <button onClick={() => baixar(contrato.id, contrato.nomeArquivo, true)} className="flex items-center gap-1 rounded border border-emerald-300 bg-white px-3 py-1.5 text-[12px] font-medium text-emerald-700 hover:bg-emerald-100"><ExternalLink size={13} /> Visualizar</button>
+            <button onClick={() => baixar(contrato.id, contrato.nomeArquivo)} className="flex items-center gap-1 rounded bg-emerald-600 px-3 py-1.5 text-[12px] font-medium text-white hover:bg-emerald-700"><Download size={13} /> Baixar</button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[12px] text-amber-800">
+          <FileSignature size={22} className="shrink-0 text-amber-500" /> Contrato de prestação de serviços assinado ainda não está anexado nesta empresa.
+        </div>
+      )}
+      <div className="grid grid-cols-[1fr_96px_80px_64px] items-center gap-2 border-b border-slate-200 pb-1 text-[12px] font-bold text-slate-600">
+        <span className="flex items-center gap-1">Arquivos <Search size={13} className="text-marca-500" /></span><span>Anexado em</span><span className="text-right">Tamanho</span><span className="text-right">{empresa.anexos.length}</span>
+      </div>
       <div className="divide-y divide-slate-100">
-        {empresa.anexos.map((a) => (
-          <div key={a.id} className="flex items-center justify-between py-2 text-[13px]">
-            <button className="text-marca-600 hover:underline" onClick={() => baixar(a.id, a.nomeArquivo)}>{a.nomeArquivo}</button>
-            <div className="flex items-center gap-3"><span className="text-[12px] text-slate-400">{formatarBytes(a.tamanho)}</span>{podeExcluir && <button onClick={() => remover(a.id)} className="text-status-danger hover:text-red-700"><Trash2 size={14} /></button>}</div>
+        {ordenados.map((a) => (
+          <div key={a.id} className={`grid grid-cols-[1fr_96px_80px_64px] items-center gap-2 py-2 text-[13px] ${a.id === contrato?.id ? 'bg-emerald-50/50' : ''}`}>
+            <button className="flex min-w-0 items-center gap-2 text-left text-marca-600 hover:underline" title="Baixar" onClick={() => baixar(a.id, a.nomeArquivo)}>
+              <Paperclip size={14} className="shrink-0 text-slate-400" /><span className="truncate">{a.nomeArquivo}</span>
+            </button>
+            <span className="text-[12px] text-slate-500">{new Date(a.createdAt).toLocaleDateString('pt-BR')}</span>
+            <span className="text-right text-[12px] text-slate-400">{formatarBytes(a.tamanho)}</span>
+            <div className="flex items-center justify-end gap-3">
+              <button onClick={() => baixar(a.id, a.nomeArquivo)} title="Baixar" className="text-marca-600 hover:text-marca-700"><Download size={14} /></button>
+              {podeExcluir && <button onClick={() => remover(a.id)} title="Excluir" className="text-status-danger hover:text-red-700"><Trash2 size={14} /></button>}
+            </div>
           </div>
         ))}
         {empresa.anexos.length === 0 && <p className="py-2 text-center text-[12px] text-slate-400">Nenhum arquivo.</p>}

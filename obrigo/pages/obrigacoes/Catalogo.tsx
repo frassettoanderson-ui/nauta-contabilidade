@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Printer, Landmark, List, Sun, Search, Plus, ClipboardList, Bot, Trash2 } from 'lucide-react';
-import { api, ApiError, getAccessToken } from '../../lib/api';
+import { api, ApiError, getAccessToken, BASE } from '../../lib/api';
 import { useAuth, temPermissao } from '../../lib/auth';
 import { Spinner, useToast } from '../../components/ui';
 import type { Obrigacao, Departamento, EntregaMes, AssinaturaDocumento } from '../../lib/tipos';
@@ -85,7 +85,7 @@ export default function Catalogo() {
 
   async function exportarExcel() {
     setImprimirAberto(false);
-    const res = await fetch('/api/v1/obrigacoes/export', { headers: { Authorization: `Bearer ${getAccessToken()}` } });
+    const res = await fetch(`${BASE}/obrigacoes/export`, { headers: { Authorization: `Bearer ${getAccessToken()}` } });
     if (!res.ok) return toast('erro', 'Falha ao exportar.');
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);

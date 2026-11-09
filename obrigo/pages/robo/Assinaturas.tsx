@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, Plus, FileText, Pencil, Settings, Download, Monitor } from 'lucide-react';
-import { api, ApiError, getAccessToken } from '../../lib/api';
+import { api, ApiError, getAccessToken, BASE } from '../../lib/api';
 import { baixarAgente } from '../../lib/agente';
 import { useAuth, temPermissao } from '../../lib/auth';
 import { Spinner, useToast } from '../../components/ui';
@@ -71,7 +71,7 @@ export default function Assinaturas() {
   async function verExemplo(a: AssinaturaDocumento) {
     if (!a.exemploArquivo) { toast('erro', 'Essa entrega ainda nao tem PDF de exemplo. Edite e anexe um.'); return; }
     try {
-      const res = await fetch(`/api/v1/assinaturas/${a.id}/exemplo`, { headers: { Authorization: `Bearer ${getAccessToken()}` }, credentials: 'include' });
+      const res = await fetch(`${BASE}/assinaturas/${a.id}/exemplo`, { headers: { Authorization: `Bearer ${getAccessToken()}` }, credentials: 'include' });
       if (!res.ok) throw new Error();
       window.open(URL.createObjectURL(await res.blob()), '_blank');
     } catch { toast('erro', 'Nao foi possivel abrir o exemplo.'); }

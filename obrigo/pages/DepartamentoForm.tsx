@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Save, RotateCcw, Mail, Copy, Network, Plus, Send } from 'lucide-react';
-import { api, ApiError, getAccessToken } from '../lib/api';
+import { api, ApiError, getAccessToken, BASE } from '../lib/api';
 import { Spinner, useToast, InfoHint } from '../components/ui';
 import type { Departamento } from '../lib/tipos';
 
@@ -90,7 +90,7 @@ export default function DepartamentoForm() {
     catch (e) { toast('erro', e instanceof ApiError ? e.message : 'Erro ao remover.'); }
   }
   async function baixarAnexo(documentoId: string) {
-    const res = await fetch(`/api/v1/ged/${documentoId}/download`, { headers: { Authorization: `Bearer ${getAccessToken()}` } });
+    const res = await fetch(`${BASE}/ged/${documentoId}/download`, { headers: { Authorization: `Bearer ${getAccessToken()}` } });
     if (!res.ok) return toast('erro', 'Anexo indisponivel.');
     window.open(URL.createObjectURL(await res.blob()), '_blank');
   }

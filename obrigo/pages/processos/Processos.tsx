@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CheckCircle2, SlidersHorizontal, X, RefreshCw, Printer, Search, Plus, Settings } from 'lucide-react';
-import { api, getAccessToken } from '../../lib/api';
+import { api, getAccessToken, BASE } from '../../lib/api';
 import { useAuth, temPermissao } from '../../lib/auth';
 import { Spinner } from '../../components/ui';
 import type { ProcessoLista, StatusProcesso, Departamento, UsuarioBasico } from '../../lib/tipos';
@@ -83,7 +83,7 @@ export default function Processos() {
   const seta = (k: SortKey) => (sort.k === k ? (sort.dir === 'asc' ? ' ↓' : ' ↑') : '');
 
   function exportar() {
-    fetch('/api/v1/processos/export', { headers: { Authorization: `Bearer ${getAccessToken()}` } })
+    fetch(`${BASE}/processos/export`, { headers: { Authorization: `Bearer ${getAccessToken()}` } })
       .then((r) => r.blob()).then((b) => { const u = URL.createObjectURL(b); const a = document.createElement('a'); a.href = u; a.download = 'processos.csv'; a.click(); URL.revokeObjectURL(u); });
   }
 

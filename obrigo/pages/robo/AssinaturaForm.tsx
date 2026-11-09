@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Save, RotateCcw, FileText, History, Settings, Search } from 'lucide-react';
-import { api, ApiError, getAccessToken } from '../../lib/api';
+import { api, ApiError, getAccessToken, BASE } from '../../lib/api';
 import { Spinner, useToast } from '../../components/ui';
 import type { AssinaturaDocumento, Obrigacao } from '../../lib/tipos';
 
@@ -105,7 +105,7 @@ export default function AssinaturaForm() {
   async function verExemplo() {
     if (!id || !temExemplo) { toast('erro', 'Sem PDF de exemplo. Anexe abaixo.'); return; }
     try {
-      const res = await fetch(`/api/v1/assinaturas/${id}/exemplo`, { headers: { Authorization: `Bearer ${getAccessToken()}` }, credentials: 'include' });
+      const res = await fetch(`${BASE}/assinaturas/${id}/exemplo`, { headers: { Authorization: `Bearer ${getAccessToken()}` }, credentials: 'include' });
       if (!res.ok) throw new Error();
       window.open(URL.createObjectURL(await res.blob()), '_blank');
     } catch { toast('erro', 'Nao foi possivel abrir o exemplo.'); }

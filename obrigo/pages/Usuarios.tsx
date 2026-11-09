@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Users, Search, SlidersHorizontal, Printer, CalendarDays, Plus, User as UserIcon, LogIn } from 'lucide-react';
-import { api, ApiError, getAccessToken } from '../lib/api';
+import { api, ApiError, getAccessToken, BASE } from '../lib/api';
 import { useAuth, temPermissao } from '../lib/auth';
 import { Modal, Spinner, useToast } from '../components/ui';
 import { TIPOS_USUARIO } from '../lib/tipos';
@@ -50,7 +50,7 @@ export default function Usuarios() {
   useEffect(carregar, []);
 
   async function exportar() {
-    const res = await fetch('/api/v1/usuarios/export', { headers: { Authorization: `Bearer ${getAccessToken()}` } });
+    const res = await fetch(`${BASE}/usuarios/export`, { headers: { Authorization: `Bearer ${getAccessToken()}` } });
     const blob = await res.blob(); const url = URL.createObjectURL(blob);
     const a = document.createElement('a'); a.href = url; a.download = 'usuarios.csv'; a.click(); URL.revokeObjectURL(url);
   }

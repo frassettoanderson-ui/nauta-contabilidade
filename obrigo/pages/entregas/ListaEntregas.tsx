@@ -4,7 +4,7 @@ import {
   CheckCircle2, SlidersHorizontal, X, ZoomIn, ZoomOut, CalendarDays, SquarePen,
   Printer, Search, XCircle, ThumbsUp, MessageSquare, Paperclip, Save, History, Clock, AlertTriangle,
 } from 'lucide-react';
-import { api, ApiError, getAccessToken } from '../../lib/api';
+import { api, ApiError, getAccessToken, BASE } from '../../lib/api';
 import { useAuth, temPermissao } from '../../lib/auth';
 import { useScrollInfinito } from '../../lib/useScrollInfinito';
 import { Spinner, useToast } from '../../components/ui';
@@ -269,7 +269,7 @@ export default function ListaEntregas() {
     const qs = new URLSearchParams();
     if (d.compDe) qs.set('ano', d.compDe.split('-')[0]);
     if (d.compDe) qs.set('mes', String(Number(d.compDe.split('-')[1])));
-    fetch(`/api/v1/entregas/export?${qs}`, { headers: { Authorization: `Bearer ${getAccessToken()}` } })
+    fetch(`${BASE}/entregas/export?${qs}`, { headers: { Authorization: `Bearer ${getAccessToken()}` } })
       .then((r) => r.blob()).then((b) => {
         const url = URL.createObjectURL(b); const a = document.createElement('a');
         a.href = url; a.download = 'obrigacoes.csv'; a.click(); URL.revokeObjectURL(url);

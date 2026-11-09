@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Save, RotateCcw, ChevronDown, ChevronRight, Building2, Eye, EyeOff, Users, Search } from 'lucide-react';
-import { api, ApiError, getAccessToken } from '../lib/api';
+import { api, ApiError, getAccessToken, BASE } from '../lib/api';
 import { useAuth, temPermissao } from '../lib/auth';
 import { Spinner, useToast, InfoHint } from '../components/ui';
 import type { UsuarioCompleto, JanelaAcesso } from '../lib/tipos';
@@ -123,7 +123,7 @@ export default function UsuarioForm() {
   async function verAssinatura() {
     if (!id) return;
     try {
-      const res = await fetch(`/api/v1/usuarios/${id}/assinatura`, { headers: { Authorization: `Bearer ${getAccessToken()}` }, credentials: 'include' });
+      const res = await fetch(`${BASE}/usuarios/${id}/assinatura`, { headers: { Authorization: `Bearer ${getAccessToken()}` }, credentials: 'include' });
       if (!res.ok) throw new Error();
       window.open(URL.createObjectURL(await res.blob()), '_blank');
     } catch { toast('erro', 'Sem assinatura.'); }
@@ -233,7 +233,7 @@ export default function UsuarioForm() {
       {!novo && (
         <div className="mt-3 flex items-center gap-3">
           <div className="grid h-16 w-16 place-items-center overflow-hidden rounded-full bg-fundo text-slate-400">
-            {temFoto ? <img src={`/api/v1/usuarios/${id}/foto?t=${fotoTick}&token=${getAccessToken() ?? ''}`} alt="" className="h-full w-full object-cover" /> : <span className="text-2xl">{(nome[0] ?? '?').toUpperCase()}</span>}
+            {temFoto ? <img src={`${BASE}/usuarios/${id}/foto?t=${fotoTick}&token=${getAccessToken() ?? ''}`} alt="" className="h-full w-full object-cover" /> : <span className="text-2xl">{(nome[0] ?? '?').toUpperCase()}</span>}
           </div>
           <div>
             <label className={LBL}>Foto de perfil <span className="font-normal text-slate-400">(usada nos indicadores por colaborador)</span></label>

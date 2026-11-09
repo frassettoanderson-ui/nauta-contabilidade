@@ -33,7 +33,7 @@ export const ROTULO_FRENTE: Record<string, string> = { digital: 'ATUAN Digital',
 export const COR = { ok: '#88b87f', novo: '#F47920', aviso: '#ffb752', erro: '#d15b47', info: '#69a8d9', neutro: '#94a3b8', marinho: '#0e2240' };
 
 export interface ItemChecklist { id: string; ordem: number; etapa: string; tarefa: string; feito: boolean; na: boolean; nota: string | null }
-export interface EmpresaResumo { id: string; razaoSocial: string; nomeFantasia: string | null; frente: string | null; naCarteira: boolean; carteiraMei: boolean; ativo: boolean; emAbertura: boolean; cnpj: string }
+export interface EmpresaResumo { id: string; razaoSocial: string; nomeFantasia: string | null; frente: string | null; naCarteira: boolean; carteiraMei: boolean; ativo: boolean; emAbertura: boolean; cnpj: string; empresario?: string | null }
 export interface Processo {
   id: string; codigo: string; empresaId: string | null; empresa: EmpresaResumo | null; grupo: string | null;
   servico: string; natureza: string; etapa: string; situacao: string; responsavel: string | null; dependeDe: string;

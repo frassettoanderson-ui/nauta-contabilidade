@@ -306,6 +306,9 @@ function Cartao({ p, modo, aberto, onAlternar, podeOperar, onArrastar, onFicha, 
         )}
         {modo === 'compact' && <button onClick={onAlternar} className="text-slate-400 hover:text-slate-600">{aberto ? <ChevronUp size={14} /> : <ChevronDown size={14} />}</button>}
       </div>
+      {p.empresa?.empresario && (
+        <div className="-mt-1 truncate text-[11px] text-slate-500" title={p.empresa.empresario}>👤 {p.empresa.empresario}</div>
+      )}
 
       {modo === 'compact' ? (
         <>

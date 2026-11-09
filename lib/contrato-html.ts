@@ -21,6 +21,123 @@ const dataExtenso = () => {
 const linha = (label: string, value: unknown) =>
   `<tr><th>${label}</th><td>${esc(val(value))}</td></tr>`
 
+// Estilo do papel timbrado e Anexo 1 (serviços) — compartilhados com o contrato da Atuan (contrato-atuan-html.ts)
+export const CONTRATO_CSS = `  * { box-sizing: border-box; }
+  body { font-family: 'Liberation Serif','Times New Roman',serif; font-size: 10.8pt; color: #1d1d22; line-height: 1.55; margin: 0; }
+
+  /* Papel timbrado: marca d'água em todas as páginas */
+  .marca-dagua { position: fixed; top: 50%; left: 0; width: 100%; margin-top: -170px; text-align: center; }
+  .marca-dagua img { width: 340px; opacity: 0.05; }
+
+  .conteudo { position: relative; }
+
+  .masthead { border-bottom: 2.5pt solid #0BBCD4; padding-bottom: 8pt; margin-bottom: 4pt; }
+  table.mast { width: 100%; border-collapse: collapse; }
+  td.mast-logo img { height: 44px; }
+  td.mast-info { text-align: right; vertical-align: bottom; font-family:'Liberation Sans',Arial,sans-serif; font-size: 7.5pt; color: #6b7280; letter-spacing: .5pt; line-height: 1.5; }
+  .brand { font-family:'Liberation Sans',Arial,sans-serif; font-size: 17pt; font-weight: bold; color: #11103a; letter-spacing: .5pt; }
+  .brand span { color: #0BBCD4; }
+  .brand-sub { font-family:'Liberation Sans',Arial,sans-serif; font-size: 8pt; color: #6b7280; letter-spacing: 2pt; text-transform: uppercase; margin-top: 2pt; }
+
+  .doc-title { text-align:center; margin: 22pt 0 4pt; }
+  .doc-title h1 { font-family:'Liberation Sans',Arial,sans-serif; font-size: 14pt; color:#11103a; letter-spacing:.5pt; margin:0; }
+  .doc-badge { display:inline-block; margin-top:6pt; font-family:'Liberation Sans',Arial,sans-serif; font-size:8.5pt; font-weight:bold;
+    color:#0BBCD4; border:1pt solid #0BBCD4; border-radius:10pt; padding:2pt 10pt; text-transform:uppercase; letter-spacing:1pt; }
+
+  h2 { font-family:'Liberation Sans',Arial,sans-serif; font-size: 11pt; color:#11103a; margin: 16pt 0 4pt; padding-bottom:2pt; border-bottom:.5pt solid #d8dde6; }
+  .cl-num { color:#0BBCD4; font-weight:bold; }
+  p { margin: 5pt 0; text-align: justify; }
+  ul { margin: 4pt 0 4pt 0; padding-left: 18pt; }
+  ul li { margin: 2pt 0; text-align: justify; }
+
+  .parte-titulo { font-family:'Liberation Sans',Arial,sans-serif; font-size:9pt; font-weight:bold; text-transform:uppercase; letter-spacing:1.5pt;
+    color:#0BBCD4; margin: 14pt 0 4pt; }
+  table.dados { width:100%; border-collapse:collapse; margin-bottom:4pt; }
+  table.dados th, table.dados td { border:.5pt solid #cfd6e0; padding:4pt 8pt; font-size:10pt; vertical-align:top; }
+  table.dados th { width:34%; background:#f4f6f9; text-align:left; font-weight:bold; color:#374151; }
+
+  .preambulo { margin-top:14pt; font-style:italic; color:#33333a; }
+
+  /* Caixa de observações da negociação */
+  .obs-box { margin: 8pt 0; border:1pt solid #0BBCD4; border-left:3pt solid #0BBCD4; border-radius:6pt; background:#f2fbfd; padding:7pt 10pt; }
+  .obs-titulo { font-family:'Liberation Sans',Arial,sans-serif; font-size:8.5pt; font-weight:bold; text-transform:uppercase; letter-spacing:1pt; color:#0a8aa0; margin-bottom:3pt; }
+  .obs-box p { margin:0; }
+
+  .pgto { margin:4pt 0; }
+  .pgto span { display:inline-block; margin-right:16pt; }
+
+  table.sigs { width:100%; border-collapse:collapse; margin-top:30pt; }
+  table.sigs td { width:50%; text-align:center; padding: 24pt 14pt 0; vertical-align:top; }
+  .sig-line { border-top:.7pt solid #1d1d22; width:80%; margin: 0 auto 4pt; }
+  .sig-name { font-weight:bold; font-size:10pt; }
+  .sig-role { font-size:8.5pt; color:#6b7280; }
+
+  table.test { width:100%; border-collapse:collapse; margin-top:22pt; }
+  table.test td { width:50%; padding: 14pt 14pt 0; vertical-align:top; font-size:9.5pt; }
+  .test-line { border-top:.7pt solid #1d1d22; width:90%; margin-bottom:3pt; }
+
+  .anexo-titulo { font-family:'Liberation Sans',Arial,sans-serif; font-size:11.5pt; font-weight:bold; color:#11103a; margin:18pt 0 6pt; text-align:center; }
+  .anexo-sub { font-family:'Liberation Sans',Arial,sans-serif; font-size:9.5pt; font-weight:bold; color:#0a8aa0; margin:10pt 0 2pt; }
+
+  .foot { margin-top:18pt; border-top:.5pt solid #d8dde6; padding-top:6pt; font-family:'Liberation Sans',Arial,sans-serif; font-size:7.5pt; color:#9aa1ad; text-align:center; }
+  .pagebreak { page-break-before: always; }
+`
+
+export const ANEXO_1 = `    <div class="pagebreak"></div>
+    <div class="anexo-titulo">ANEXO 1 — Serviços Profissionais de Contabilidade</div>
+
+    <div class="anexo-sub">1 — Escrituração Contábil</div>
+    <ul>
+      <li>Classificação da contabilidade de acordo com as normas brasileiras de contabilidade (NBC) e os princípios contábeis vigentes;</li>
+      <li>Emissão de balancetes de verificação;</li>
+      <li>Elaboração das demonstrações contábeis (Balanço Patrimonial, DRE e demais demonstrativos exigidos);</li>
+      <li>Escrituração Contábil Digital (ECD) e Escrituração Contábil Fiscal (ECF), transmitidas ao SPED quando obrigatórias à empresa.</li>
+    </ul>
+
+    <div class="anexo-sub">2 — Escrituração Fiscal</div>
+    <ul>
+      <li>Orientação e controle da aplicação dos dispositivos legais vigentes, sejam eles Federais, Estaduais ou Municipais;</li>
+      <li>Escrituração dos registros fiscais de todos os livros obrigatórios, bem como das obrigações que se fizerem necessárias;</li>
+      <li>Escrituração do registro fiscal de ISSQN e emissão/gestão de NFS-e (padrão nacional), bem como as que se fizerem necessárias;</li>
+      <li>Escrituração do registro fiscal de ICMS/IPI e das notas fiscais eletrônicas (NF-e / NFC-e), bem como as que se fizerem necessárias;</li>
+      <li>Escrituração Fiscal Digital via SPED: EFD ICMS/IPI e EFD-Contribuições (PIS/COFINS), quando obrigatórias;</li>
+      <li>Apuração e entrega da DCTF / DCTFWeb e da EFD-Reinf, conforme o regime tributário da empresa;</li>
+      <li>Acompanhamento da transição da Reforma Tributária (EC 132/2023): preenchimento dos campos de IBS e CBS e adequação das obrigações a partir de 2026;</li>
+      <li>Atendimento das demais exigências previstas na legislação.</li>
+    </ul>
+
+    <div class="anexo-sub">3 — Departamento de Pessoal</div>
+    <p style="font-weight:bold;font-size:9pt;margin:6pt 0 2pt;">3.1 — Admissão, contratos e rotinas trabalhistas</p>
+    <ul>
+      <li>Contrato de experiência e demais contratos de trabalho;</li>
+      <li>Comunicação de admissão e desligamento por meio do eSocial (em substituição ao CAGED);</li>
+      <li>Elaboração da folha de pagamento e dos recibos de pagamento;</li>
+      <li>Rescisões trabalhistas e respectivos termos (TRCT);</li>
+      <li>Recibo de férias e recibo de responsabilidade de salário-família;</li>
+      <li>Recibo de vale-transporte;</li>
+      <li>Quadro de horário de trabalho dos empregados.</li>
+    </ul>
+    <p style="font-weight:bold;font-size:9pt;margin:6pt 0 2pt;">3.2 — Encargos, guias e obrigações acessórias</p>
+    <ul>
+      <li>FGTS e recolhimento por meio do FGTS Digital;</li>
+      <li>Contribuições previdenciárias (INSS) apuradas e declaradas via eSocial, EFD-Reinf e DCTFWeb;</li>
+      <li>Requerimento de seguro-desemprego;</li>
+      <li>Contribuição sindical patronal e dos empregados (quando devida/autorizada, conforme reforma trabalhista);</li>
+      <li>Comprovante de rendimentos (empregado e empregador) e informações de IR retido na fonte via eSocial/EFD-Reinf, em substituição à DIRF (extinta);</li>
+      <li>Escrituração e transmissão das obrigações do eSocial e da EFD-Reinf, bem como das demais obrigações acessórias pertinentes.</li>
+    </ul>
+    <p style="font-weight:bold;font-size:9pt;margin:6pt 0 2pt;">3.3 — Impostos e obrigações gerais</p>
+    <ul>
+      <li>Impostos e tributos Federais, Estaduais e Municipais;</li>
+      <li>Orientação e controle da aplicação dos dispositivos legais vigentes;</li>
+      <li>Emissão das guias de arrecadação dos impostos pertinentes (incluindo DARF, GPS e DAE via DCTFWeb);</li>
+      <li>Parcelamento de débitos tributários (Federais, Estaduais e Municipais), incluído nos honorários;</li>
+      <li>Elaboração das obrigações acessórias pertinentes;</li>
+      <li>Atendimento das demais exigências previstas na legislação.</li>
+    </ul>
+
+`
+
 /** HTML do contrato (papel timbrado Nauta), conforme o tipo derivado do interesse. */
 export function buildContratoHtml(cliente: Obj, lead: Obj, logos: ContratoLogos = {}, k: Contratada = CONTRATADAS.nauta): string {
   const tipo = tipoFromInteresse(lead?.interesse) || 3
@@ -105,66 +222,7 @@ export function buildContratoHtml(cliente: Obj, lead: Obj, logos: ContratoLogos 
   return `<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8"/>
 <style>
-  * { box-sizing: border-box; }
-  body { font-family: 'Liberation Serif','Times New Roman',serif; font-size: 10.8pt; color: #1d1d22; line-height: 1.55; margin: 0; }
-
-  /* Papel timbrado: marca d'água em todas as páginas */
-  .marca-dagua { position: fixed; top: 50%; left: 0; width: 100%; margin-top: -170px; text-align: center; }
-  .marca-dagua img { width: 340px; opacity: 0.05; }
-
-  .conteudo { position: relative; }
-
-  .masthead { border-bottom: 2.5pt solid #0BBCD4; padding-bottom: 8pt; margin-bottom: 4pt; }
-  table.mast { width: 100%; border-collapse: collapse; }
-  td.mast-logo img { height: 44px; }
-  td.mast-info { text-align: right; vertical-align: bottom; font-family:'Liberation Sans',Arial,sans-serif; font-size: 7.5pt; color: #6b7280; letter-spacing: .5pt; line-height: 1.5; }
-  .brand { font-family:'Liberation Sans',Arial,sans-serif; font-size: 17pt; font-weight: bold; color: #11103a; letter-spacing: .5pt; }
-  .brand span { color: #0BBCD4; }
-  .brand-sub { font-family:'Liberation Sans',Arial,sans-serif; font-size: 8pt; color: #6b7280; letter-spacing: 2pt; text-transform: uppercase; margin-top: 2pt; }
-
-  .doc-title { text-align:center; margin: 22pt 0 4pt; }
-  .doc-title h1 { font-family:'Liberation Sans',Arial,sans-serif; font-size: 14pt; color:#11103a; letter-spacing:.5pt; margin:0; }
-  .doc-badge { display:inline-block; margin-top:6pt; font-family:'Liberation Sans',Arial,sans-serif; font-size:8.5pt; font-weight:bold;
-    color:#0BBCD4; border:1pt solid #0BBCD4; border-radius:10pt; padding:2pt 10pt; text-transform:uppercase; letter-spacing:1pt; }
-
-  h2 { font-family:'Liberation Sans',Arial,sans-serif; font-size: 11pt; color:#11103a; margin: 16pt 0 4pt; padding-bottom:2pt; border-bottom:.5pt solid #d8dde6; }
-  .cl-num { color:#0BBCD4; font-weight:bold; }
-  p { margin: 5pt 0; text-align: justify; }
-  ul { margin: 4pt 0 4pt 0; padding-left: 18pt; }
-  ul li { margin: 2pt 0; text-align: justify; }
-
-  .parte-titulo { font-family:'Liberation Sans',Arial,sans-serif; font-size:9pt; font-weight:bold; text-transform:uppercase; letter-spacing:1.5pt;
-    color:#0BBCD4; margin: 14pt 0 4pt; }
-  table.dados { width:100%; border-collapse:collapse; margin-bottom:4pt; }
-  table.dados th, table.dados td { border:.5pt solid #cfd6e0; padding:4pt 8pt; font-size:10pt; vertical-align:top; }
-  table.dados th { width:34%; background:#f4f6f9; text-align:left; font-weight:bold; color:#374151; }
-
-  .preambulo { margin-top:14pt; font-style:italic; color:#33333a; }
-
-  /* Caixa de observações da negociação */
-  .obs-box { margin: 8pt 0; border:1pt solid #0BBCD4; border-left:3pt solid #0BBCD4; border-radius:6pt; background:#f2fbfd; padding:7pt 10pt; }
-  .obs-titulo { font-family:'Liberation Sans',Arial,sans-serif; font-size:8.5pt; font-weight:bold; text-transform:uppercase; letter-spacing:1pt; color:#0a8aa0; margin-bottom:3pt; }
-  .obs-box p { margin:0; }
-
-  .pgto { margin:4pt 0; }
-  .pgto span { display:inline-block; margin-right:16pt; }
-
-  table.sigs { width:100%; border-collapse:collapse; margin-top:30pt; }
-  table.sigs td { width:50%; text-align:center; padding: 24pt 14pt 0; vertical-align:top; }
-  .sig-line { border-top:.7pt solid #1d1d22; width:80%; margin: 0 auto 4pt; }
-  .sig-name { font-weight:bold; font-size:10pt; }
-  .sig-role { font-size:8.5pt; color:#6b7280; }
-
-  table.test { width:100%; border-collapse:collapse; margin-top:22pt; }
-  table.test td { width:50%; padding: 14pt 14pt 0; vertical-align:top; font-size:9.5pt; }
-  .test-line { border-top:.7pt solid #1d1d22; width:90%; margin-bottom:3pt; }
-
-  .anexo-titulo { font-family:'Liberation Sans',Arial,sans-serif; font-size:11.5pt; font-weight:bold; color:#11103a; margin:18pt 0 6pt; text-align:center; }
-  .anexo-sub { font-family:'Liberation Sans',Arial,sans-serif; font-size:9.5pt; font-weight:bold; color:#0a8aa0; margin:10pt 0 2pt; }
-
-  .foot { margin-top:18pt; border-top:.5pt solid #d8dde6; padding-top:6pt; font-family:'Liberation Sans',Arial,sans-serif; font-size:7.5pt; color:#9aa1ad; text-align:center; }
-  .pagebreak { page-break-before: always; }
-</style></head>
+${CONTRATO_CSS}</style></head>
 <body>
   ${marcaDagua}
   <div class="conteudo">
@@ -307,60 +365,7 @@ export function buildContratoHtml(cliente: Obj, lead: Obj, logos: ContratoLogos 
       </tr>
     </table>
 
-    <div class="pagebreak"></div>
-    <div class="anexo-titulo">ANEXO 1 — Serviços Profissionais de Contabilidade</div>
-
-    <div class="anexo-sub">1 — Escrituração Contábil</div>
-    <ul>
-      <li>Classificação da contabilidade de acordo com as normas brasileiras de contabilidade (NBC) e os princípios contábeis vigentes;</li>
-      <li>Emissão de balancetes de verificação;</li>
-      <li>Elaboração das demonstrações contábeis (Balanço Patrimonial, DRE e demais demonstrativos exigidos);</li>
-      <li>Escrituração Contábil Digital (ECD) e Escrituração Contábil Fiscal (ECF), transmitidas ao SPED quando obrigatórias à empresa.</li>
-    </ul>
-
-    <div class="anexo-sub">2 — Escrituração Fiscal</div>
-    <ul>
-      <li>Orientação e controle da aplicação dos dispositivos legais vigentes, sejam eles Federais, Estaduais ou Municipais;</li>
-      <li>Escrituração dos registros fiscais de todos os livros obrigatórios, bem como das obrigações que se fizerem necessárias;</li>
-      <li>Escrituração do registro fiscal de ISSQN e emissão/gestão de NFS-e (padrão nacional), bem como as que se fizerem necessárias;</li>
-      <li>Escrituração do registro fiscal de ICMS/IPI e das notas fiscais eletrônicas (NF-e / NFC-e), bem como as que se fizerem necessárias;</li>
-      <li>Escrituração Fiscal Digital via SPED: EFD ICMS/IPI e EFD-Contribuições (PIS/COFINS), quando obrigatórias;</li>
-      <li>Apuração e entrega da DCTF / DCTFWeb e da EFD-Reinf, conforme o regime tributário da empresa;</li>
-      <li>Acompanhamento da transição da Reforma Tributária (EC 132/2023): preenchimento dos campos de IBS e CBS e adequação das obrigações a partir de 2026;</li>
-      <li>Atendimento das demais exigências previstas na legislação.</li>
-    </ul>
-
-    <div class="anexo-sub">3 — Departamento de Pessoal</div>
-    <p style="font-weight:bold;font-size:9pt;margin:6pt 0 2pt;">3.1 — Admissão, contratos e rotinas trabalhistas</p>
-    <ul>
-      <li>Contrato de experiência e demais contratos de trabalho;</li>
-      <li>Comunicação de admissão e desligamento por meio do eSocial (em substituição ao CAGED);</li>
-      <li>Elaboração da folha de pagamento e dos recibos de pagamento;</li>
-      <li>Rescisões trabalhistas e respectivos termos (TRCT);</li>
-      <li>Recibo de férias e recibo de responsabilidade de salário-família;</li>
-      <li>Recibo de vale-transporte;</li>
-      <li>Quadro de horário de trabalho dos empregados.</li>
-    </ul>
-    <p style="font-weight:bold;font-size:9pt;margin:6pt 0 2pt;">3.2 — Encargos, guias e obrigações acessórias</p>
-    <ul>
-      <li>FGTS e recolhimento por meio do FGTS Digital;</li>
-      <li>Contribuições previdenciárias (INSS) apuradas e declaradas via eSocial, EFD-Reinf e DCTFWeb;</li>
-      <li>Requerimento de seguro-desemprego;</li>
-      <li>Contribuição sindical patronal e dos empregados (quando devida/autorizada, conforme reforma trabalhista);</li>
-      <li>Comprovante de rendimentos (empregado e empregador) e informações de IR retido na fonte via eSocial/EFD-Reinf, em substituição à DIRF (extinta);</li>
-      <li>Escrituração e transmissão das obrigações do eSocial e da EFD-Reinf, bem como das demais obrigações acessórias pertinentes.</li>
-    </ul>
-    <p style="font-weight:bold;font-size:9pt;margin:6pt 0 2pt;">3.3 — Impostos e obrigações gerais</p>
-    <ul>
-      <li>Impostos e tributos Federais, Estaduais e Municipais;</li>
-      <li>Orientação e controle da aplicação dos dispositivos legais vigentes;</li>
-      <li>Emissão das guias de arrecadação dos impostos pertinentes (incluindo DARF, GPS e DAE via DCTFWeb);</li>
-      <li>Parcelamento de débitos tributários (Federais, Estaduais e Municipais), incluído nos honorários;</li>
-      <li>Elaboração das obrigações acessórias pertinentes;</li>
-      <li>Atendimento das demais exigências previstas na legislação.</li>
-    </ul>
-
-    <div class="foot">${k.razao} · CNPJ ${k.cnpj} · ${k.endereco}${k.site ? ` · ${k.site}` : ''}</div>
+${ANEXO_1}    <div class="foot">${k.razao} · CNPJ ${k.cnpj} · ${k.endereco}${k.site ? ` · ${k.site}` : ''}</div>
   </div>
 </body></html>`
 }

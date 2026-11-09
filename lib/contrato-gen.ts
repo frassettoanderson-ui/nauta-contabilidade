@@ -1,6 +1,7 @@
 import pool from './db'
 import { getClienteByLead } from './clientes'
 import { buildContratoHtml, type ContratoLogos } from './contrato-html'
+import { buildContratoAtuanHtml, pendenciasContratoAtuan } from './contrato-atuan-html'
 import { tipoFromInteresse } from './contratos'
 import { emitCrmChange } from './realtime'
 import { emitirDoLead } from './integracoes'
@@ -89,7 +90,14 @@ export async function gerarContrato(leadId: string) {
   const tipo = tipoFromInteresse(lead.interesse)
   const logos = await loadLogos()
   const contratada = await contratadaDoLead(lead) // Nauta ou Atuan (conforme o perfil)
-  const html = buildContratoHtml(cliente as Record<string, unknown>, lead, logos, CONTRATADAS[contratada])
+  // 09/11/2026: Atuan tem contrato próprio (fiança assinada, título executivo eletrônico, cobrança reforçada)
+  if (contratada === 'atuan') {
+    const falta = pendenciasContratoAtuan(cliente as Record<string, unknown>, lead)
+    if (falta.length) throw new Error(`Para gerar o contrato da Atuan falta no cadastro: ${falta.join('; ')}.`)
+  }
+  const html = contratada === 'atuan'
+    ? buildContratoAtuanHtml(cliente as Record<string, unknown>, lead, logos, CONTRATADAS.atuan)
+    : buildContratoHtml(cliente as Record<string, unknown>, lead, logos, CONTRATADAS[contratada])
 
   const stamp = Date.now()
   const tmp = path.join('/tmp', `contrato-${leadId}-${stamp}`)

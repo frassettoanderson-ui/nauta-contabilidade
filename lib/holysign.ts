@@ -38,13 +38,17 @@ async function api<T>(c: ContratadaId, caminho: string, init: { method?: string;
 export interface DocHolysign { id: string; codigo: string; status: string; verificacao: string; signatarios: { id: string; nome: string; papel: string; status: string; link: string | null }[] }
 
 // Cria o documento já assinado pelo representante da contratada; o cliente recebe o convite (e-mail/WhatsApp)
-export function enviarContrato(c: ContratadaId, d: { titulo: string; pdfBase64: string; externalId: string; callbackUrl: string; cliente: { nome: string; cpf?: string | null; email?: string | null; whatsapp?: string | null } }) {
+export interface SignatarioHolysign { nome: string; cpf?: string | null; email?: string | null; whatsapp?: string | null }
+// outros: demais signatários além do cliente (sócios fiadores e cônjuges anuentes — contrato da Atuan, 09/11/2026);
+// o documento só fica concluído quando todos assinam
+export function enviarContrato(c: ContratadaId, d: { titulo: string; pdfBase64: string; externalId: string; callbackUrl: string; cliente: SignatarioHolysign; outros?: SignatarioHolysign[] }) {
+  const sig = (x: SignatarioHolysign) => ({ nome: x.nome, cpf: x.cpf || undefined, email: x.email || undefined, whatsapp: x.whatsapp || undefined, papel: 'parte' })
   return api<DocHolysign>(c, '/documentos', {
     method: 'POST',
     body: {
       titulo: d.titulo, pdf_base64: d.pdfBase64, external_id: d.externalId, callback_url: d.callbackUrl,
       assinatura_representante: true, enviar_convite: true,
-      signatarios: [{ nome: d.cliente.nome, cpf: d.cliente.cpf || undefined, email: d.cliente.email || undefined, whatsapp: d.cliente.whatsapp || undefined, papel: 'parte' }],
+      signatarios: [sig(d.cliente), ...(d.outros ?? []).map(sig)],
     },
   })
 }

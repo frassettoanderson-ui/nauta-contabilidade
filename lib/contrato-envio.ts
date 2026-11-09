@@ -3,7 +3,8 @@
 import { gerarContrato, getContratoByLead } from './contrato-gen'
 import { criarDocumento, assinarDocumento, criarLinkAssinatura, deletarDocumento } from './autentique'
 import { getClienteByLead } from './clientes'
-import { holysignAtivo, enviarContrato, cancelarContrato } from './holysign'
+import { holysignAtivo, enviarContrato, cancelarContrato, type SignatarioHolysign } from './holysign'
+import { fiadoresDoCliente, precisaConjuge } from './contrato-atuan-html'
 import type { ContratadaId } from './contratada'
 import pool from './db'
 import { readFile } from 'fs/promises'
@@ -49,7 +50,17 @@ export async function enviarContratoParaAssinatura(leadId: string): Promise<Resu
   if (holysignAtivo(contratada)) {
     const lead = (await pool.query(`SELECT whatsapp FROM leads WHERE id = $1`, [leadId])).rows[0]
     const s1 = socio1 as { cpf?: string; nome_completo?: string } | undefined
+    // Atuan: os demais sócios assinam como fiadores e os cônjuges dos casados dão a anuência (o sócio 1 já é o cliente)
+    const outros: SignatarioHolysign[] = []
+    if (contratada === 'atuan') {
+      const cpf1 = String((s1?.cpf as string) || (cliente.cli_cpf as string) || '').replace(/\D/g, '')
+      for (const f of fiadoresDoCliente(cliente as Record<string, unknown>)) {
+        if (f.cpf.replace(/\D/g, '') !== cpf1) outros.push({ nome: f.nome, cpf: f.cpf, email: f.email.toLowerCase() })
+        if (precisaConjuge(f.estadoCivil)) outros.push({ nome: f.conjugeNome, cpf: f.conjugeCpf, email: f.conjugeEmail.toLowerCase() })
+      }
+    }
     const doc = await enviarContrato(contratada, {
+      outros,
       titulo: `Contrato - ${nomeEmpresa}`, pdfBase64, externalId: `erp-contrato-${contrato.id}`,
       callbackUrl: `${(process.env.NEXTAUTH_URL || 'https://obrigo.com.br').replace(/\/$/, '')}/api/holysign/webhook`,
       cliente: { nome: nomeSocio, cpf: (s1?.cpf as string) || (cliente.cli_cpf as string) || null, email: emailSocio, whatsapp: lead?.whatsapp || (cliente.emp_telefone as string) || null },

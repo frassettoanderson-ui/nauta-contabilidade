@@ -5,7 +5,7 @@ import Image from 'next/image'
 import { Loader2, Check, AlertCircle, Upload } from 'lucide-react'
 import { CLI_FIELDS, EMP_FIELDS, SOCIO_FIELDS } from '@/lib/cadastro'
 import SmartField from '@/components/cadastro/SmartField'
-import { fetchCNPJ, type CEPData } from '@/lib/form-masks'
+import { maskPhone, type CEPData } from '@/lib/form-masks'
 
 type Obj = Record<string, unknown>
 
@@ -137,13 +137,13 @@ export default function FichaPublica({ api }: { api: string }) {
     if (dig.length !== 14 || dig === cnpjPerguntado) return
     setCnpjPerguntado(dig)
     if (!window.confirm('Quer preencher os dados da empresa automaticamente, com as informações do cartão CNPJ (Receita Federal)?')) return
-    const c = await fetchCNPJ(dig)
+    const c = await fetch(`/api/cnpj/${dig}`).then(r => r.ok ? r.json() : null).catch(() => null)
     if (!c) { alert('Não consegui consultar esse CNPJ agora. Preencha manualmente, por favor.'); return }
     setEmp(e => ({ ...e,
       emp_nome: c.razao_social || e.emp_nome, emp_fantasia: c.nome_fantasia || e.emp_fantasia,
       emp_cep: c.cep || e.emp_cep, emp_endereco: [c.logradouro, c.numero].filter(Boolean).join(', ') || e.emp_endereco,
       emp_bairro: c.bairro || e.emp_bairro, emp_cidade_estado: c.municipio ? `${c.municipio}/${c.uf}` : e.emp_cidade_estado,
-      emp_telefone: c.telefone || e.emp_telefone, emp_atividade: c.atividade || e.emp_atividade }))
+      emp_telefone: c.telefone ? maskPhone(c.telefone) : e.emp_telefone, emp_email: e.emp_email || c.email || '', emp_atividade: c.atividade || e.emp_atividade }))
     setCnpjAviso(true)
   }
 
@@ -259,7 +259,7 @@ export default function FichaPublica({ api }: { api: string }) {
           )}
           <div className="grid sm:grid-cols-2 gap-3">
             {socio1Outro && !nec.semSocios && <CnhUpload titulo="CNH do Sócio 1" info={cnh[1] ?? null} enviando={cnhEnv === 1} onFile={f => enviarCnh(1, f)} />}
-            {SOCIO_FIELDS.filter(([k]) => !(k in CNH_SOC) && ((socio1Outro && !nec.semSocios) || !['nome_completo', 'estado_civil', 'recibo_irpf', 'titulo_eleitor'].includes(k)) && !(nec.semSocios && k === 'participacao')).map(([k, label, type]) => (
+            {SOCIO_FIELDS.filter(([k]) => !(k in CNH_SOC) && ((socio1Outro && !nec.semSocios) || !['nome_completo', 'estado_civil', 'recibo_irpf', 'titulo_eleitor', 'senha_gov'].includes(k)) && !(nec.semSocios && k === 'participacao')).map(([k, label, type]) => (
               <SmartField key={k} label={label} type={type}
                 value={(socios[0]?.[k] as string) || ''}
                 onChange={v => setSocioK(0, k, v)}

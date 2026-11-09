@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { Loader2, Plus, Bell, Check, XCircle, FileText, MessageCircle, Pencil, ClipboardCheck, AlertCircle, Rocket, Copy } from 'lucide-react'
-import { getLeads, updateLead, iniciarOnboarding, cancelarAssinatura, duplicarLead, marcarAssinaturaManual, abrirFichaObrigo, type LeadRow } from '@/lib/api'
+import { getLeads, updateLead, iniciarOnboarding, cancelarAssinatura, duplicarLead, marcarAssinaturaManual, abrirFichaObrigo, gerarLinkCadastroLead, type LeadRow } from '@/lib/api'
 import { ETAPAS } from '@/lib/crm-config'
 import { versiculoAleatorio, type Versiculo } from '@/lib/versiculos'
 import ClassBar from '@/components/sistema/ClassBar'
@@ -38,6 +38,19 @@ function OrigemTag({ origem }: { origem: string }) {
 
 export default function KanbanPage() {
   const router = useRouter()
+  const [linkBusy, setLinkBusy] = useState<string | null>(null)
+  const [linkOk, setLinkOk] = useState<Record<string, string>>({})
+  async function copiarLinkCadastro(l: LeadRow) {
+    setLinkBusy(l.id)
+    try {
+      const r = await gerarLinkCadastroLead(l.id)
+      if (r.url) await navigator.clipboard.writeText(r.url).catch(() => { prompt('Copie o link:', r.url!) })
+      const quem = r.contratada === 'atuan' ? 'ATUAN' : 'NAUTA'
+      setLinkOk(o => ({ ...o, [l.id]: quem }))
+      setTimeout(() => setLinkOk(o => { const n = { ...o }; delete n[l.id]; return n }), 4000)
+    } catch (e) { alert('Erro ao gerar o link: ' + (e instanceof Error ? e.message : '')) }
+    finally { setLinkBusy(null) }
+  }
   const [leads, setLeads] = useState<LeadRow[] | null>(null)
   const [adding, setAdding] = useState(false)
   const [openId, setOpenId] = useState<string | null>(null)
@@ -315,6 +328,13 @@ export default function KanbanPage() {
                                   className="w-full flex items-center justify-center gap-1.5 h-9 rounded-lg text-xs font-bold text-white"
                                   style={{ background: 'linear-gradient(135deg, var(--sys-accent), #6355e0)' }}>
                                   <FileText size={13} /> Preencher dados do contrato
+                                </button>
+                                <button onClick={() => copiarLinkCadastro(l)} disabled={linkBusy === l.id}
+                                  className="w-full flex items-center justify-center gap-1.5 h-8 mt-1.5 rounded-lg text-xs font-bold text-white disabled:opacity-70"
+                                  style={{ background: '#25D366' }}>
+                                  {linkBusy === l.id ? <Loader2 size={13} className="animate-spin" />
+                                    : linkOk[l.id] ? <><Check size={13} /> Link copiado · contrato {linkOk[l.id]}</>
+                                    : <><Copy size={13} /> Link para o cliente preencher</>}
                                 </button>
                                 <button onClick={() => abrirCadastro(l.id)}
                                   className="w-full flex items-center justify-center gap-1 mt-1.5 text-[11px] font-bold text-gray-500 hover:text-[color:var(--sys-accent)]">

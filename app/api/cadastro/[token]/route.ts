@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getClienteByToken, saveCliente } from '@/lib/clientes'
+import { addAtividade } from '@/lib/leads'
 
 export const dynamic = 'force-dynamic'
 
@@ -33,5 +34,8 @@ export async function POST(req: NextRequest, { params }: { params: { token: stri
   else payload.cli_senha_gov = (existing as Record<string, unknown>).cli_senha_gov ?? null
   // Garante que só atualiza o cliente do token
   await saveCliente(payload)
+  // Avisa no lead do comercial que o cliente preencheu pelo link (para gerar o contrato)
+  const leadId = (existing as { lead_id?: string }).lead_id
+  if (leadId) await addAtividade(leadId, 'Cliente preencheu o cadastro pelo link', 'Cliente (link)').catch(() => {})
   return NextResponse.json({ ok: true })
 }

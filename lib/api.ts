@@ -281,6 +281,15 @@ export function deleteCliente(id: string): Promise<void> {
   return fetch(`/api/clientes/${id}`, { method: 'DELETE' }).then(r => json(r)).then(() => undefined)
 }
 
+export type LinkCadastroLead = { contratada: 'nauta' | 'atuan'; url: string | null; expira?: string | null }
+// Link do cadastro para o cliente preencher, a partir do lead (cria a ficha se ainda não existe)
+export function infoLinkCadastroLead(leadId: string): Promise<LinkCadastroLead> {
+  return fetch(`/api/leads/${leadId}/link-cadastro`).then(r => json<LinkCadastroLead>(r))
+}
+export function gerarLinkCadastroLead(leadId: string): Promise<LinkCadastroLead> {
+  return fetch(`/api/leads/${leadId}/link-cadastro`, { method: 'POST' }).then(r => json<LinkCadastroLead>(r))
+}
+
 export function gerarLinkCadastro(id: string): Promise<{ token: string; url: string }> {
   return fetch(`/api/clientes/${id}/link`, { method: 'POST' }).then(r => json<{ token: string; url: string }>(r))
 }

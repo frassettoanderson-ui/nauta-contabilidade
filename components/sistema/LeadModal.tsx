@@ -12,6 +12,7 @@ import {
 import {
   getLeadDetail, updateLead, deleteLead, addAtividade, addLembrete, toggleLembrete, deleteLembrete,
   getClienteByLead, listUsuarios, getContratoByLead, gerarContrato, enviarParaAssinatura,
+  infoLinkCadastroLead, gerarLinkCadastroLead,
   type LeadDetail, type UsuarioRow, type ContratoRow,
 } from '@/lib/api'
 import { ETAPAS, INTERESSES, ORIGENS } from '@/lib/crm-config'
@@ -29,6 +30,10 @@ export default function LeadModal({ leadId, onClose, onChanged, mode = 'view' }:
   const [gerandoContrato, setGerandoContrato] = useState(false)
   const [enviandoAssinatura, setEnviandoAssinatura] = useState(false)
   const [linkCopiado, setLinkCopiado] = useState(false)
+  const [contratada, setContratada] = useState<'nauta' | 'atuan' | null>(null)
+  const [linkCad, setLinkCad] = useState<string | null>(null)
+  const [gerandoLinkCad, setGerandoLinkCad] = useState(false)
+  const [linkCadCopiado, setLinkCadCopiado] = useState(false)
   const [editing, setEditing] = useState(false)
   const [edit, setEdit] = useState({ nome: '', whatsapp: '', email: '', interesse: '', origem: '', indicado_por: '' })
   const [novaAtiv, setNovaAtiv] = useState('')
@@ -58,7 +63,28 @@ export default function LeadModal({ leadId, onClose, onChanged, mode = 'view' }:
       getClienteByLead(leadId).then(c => setCadastroCompleto(isContratoPronto(c, d as unknown as Record<string, unknown>))).catch(() => setCadastroCompleto(false))
     })
     getContratoByLead(leadId).then(setContrato).catch(() => {})
+    infoLinkCadastroLead(leadId).then(r => { setContratada(r.contratada); setLinkCad(r.url) }).catch(() => {})
   }, [leadId, mode])
+
+  async function handleLinkCadastro() {
+    setGerandoLinkCad(true)
+    try {
+      const r = await gerarLinkCadastroLead(leadId)
+      setContratada(r.contratada); setLinkCad(r.url)
+      if (r.url) {
+        await navigator.clipboard.writeText(r.url).catch(() => {})
+        setLinkCadCopiado(true); setTimeout(() => setLinkCadCopiado(false), 2500)
+      }
+    } catch (e) { alert('Erro ao gerar o link: ' + (e instanceof Error ? e.message : '')) }
+    finally { setGerandoLinkCad(false) }
+  }
+  function whatsLinkCadastro() {
+    if (!d || !linkCad) return '#'
+    const tel = String(d.whatsapp || '').replace(/\D/g, '')
+    const num = tel ? (tel.startsWith('55') ? tel : '55' + tel) : ''
+    const msg = `Olá, ${(d.nome || '').split(' ')[0]}! Para prepararmos o seu contrato, preencha o cadastro neste link: ${linkCad}`
+    return `https://wa.me/${num}?text=${encodeURIComponent(msg)}`
+  }
 
   async function handleGerarContrato() {
     setGerandoContrato(true)
@@ -309,6 +335,13 @@ export default function LeadModal({ leadId, onClose, onChanged, mode = 'view' }:
                 </div>
 
                 {/* Contrato (quando fechado) */}
+                {d.etapa === 'fechado' && contratada && (
+                  <div className="mt-5 -mb-3 text-xs text-gray-400 flex items-center gap-1.5">
+                    <FileText size={13} /> Contrato sai pela{' '}
+                    <b style={{ color: contratada === 'atuan' ? '#a78bfa' : '#38bdf8' }}>{contratada === 'atuan' ? 'ATUAN' : 'NAUTA'}</b>
+                    {contratada === 'atuan' && <span className="text-gray-500">· gera sozinho quando o cadastro fica completo</span>}
+                  </div>
+                )}
                 {d.etapa === 'fechado' && (
                   cadastroCompleto ? (
                     <div className="mt-5 space-y-2">
@@ -365,6 +398,21 @@ export default function LeadModal({ leadId, onClose, onChanged, mode = 'view' }:
                       <button disabled className="w-full h-11 rounded-xl font-bold text-gray-500 flex items-center justify-center gap-2 cursor-not-allowed" style={{ background: 'var(--sys-surface-3)' }}>
                         <FileText size={16} /> Gerar contrato
                       </button>
+                      <button onClick={handleLinkCadastro} disabled={gerandoLinkCad}
+                        className="w-full h-11 mt-2 rounded-xl font-bold text-white flex items-center justify-center gap-2 disabled:opacity-70" style={{ background: '#7c6fff' }}>
+                        {gerandoLinkCad ? <Loader2 size={16} className="animate-spin" />
+                          : linkCadCopiado ? <><Check size={16} /> Link copiado!</>
+                          : <><Copy size={16} /> {linkCad ? 'Copiar link do cadastro' : 'Gerar link para o cliente preencher'}</>}
+                      </button>
+                      {linkCad && (
+                        <>
+                          <a href={whatsLinkCadastro()} target="_blank" rel="noopener noreferrer"
+                            className="w-full h-10 mt-2 rounded-xl text-sm font-bold text-white flex items-center justify-center gap-2" style={{ background: '#25D366' }}>
+                            <MessageCircle size={15} /> Enviar link pelo WhatsApp
+                          </a>
+                          <p className="mt-1.5 text-[11px] text-gray-500 break-all">{linkCad}</p>
+                        </>
+                      )}
                       <button onClick={() => router.push(`/sistema/clientes/cadastrar?lead=${leadId}&edit=1`)}
                         className="w-full mt-2 text-xs font-bold text-red-400 animate-pulse">
                         Cadastro do cliente incompleto, clique aqui

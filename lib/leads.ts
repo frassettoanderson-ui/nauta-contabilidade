@@ -142,6 +142,10 @@ export async function updateLead(id: string, fields: Record<string, unknown>) {
     )
   }
   emitCrmChange()
+  // 09/11/2026: fechou / mudou a negociação → contrato da Atuan sai sozinho (contrato-auto.ts)
+  if (keys.some(k => ['etapa', 'interesse', 'valor_honorario', 'valor_abertura', 'honorario_vencimento', 'negociacao_obs', 'nome'].includes(k))) {
+    void import('./contrato-auto').then(m => m.gerarContratoAutomatico(id)).catch(() => {})
+  }
 }
 
 export async function deleteLead(id: string) {

@@ -6,7 +6,7 @@ import { asaasConfigurado, sincronizarLead, cancelarAssinatura } from './asaas'
 const CLI_COLS = [
   'cli_nome_completo', 'cli_rg', 'cli_cpf', 'cli_nascimento', 'cli_nome_pai', 'cli_nome_mae',
   'cli_estado_civil', 'cli_recibo_irpf', 'cli_titulo_eleitor', 'cli_email', 'cli_endereco', 'cli_bairro', 'cli_cidade_estado', 'cli_cep',
-  'cli_doc_url', 'cli_cert_url', 'cli_cert_senha', 'cli_senha_gov', 'cli_conjuge_nome', 'cli_conjuge_cpf', 'cli_conjuge_email',
+  'cli_doc_url', 'cli_cert_url', 'cli_cert_senha', 'cli_senha_gov',
   'emp_nome', 'emp_fantasia', 'emp_cnpj', 'emp_regime', 'emp_endereco', 'emp_bairro', 'emp_cidade_estado', 'emp_cep',
   'emp_inscricao_imobiliaria', 'emp_area_ocupada', 'emp_edificacao', 'emp_usa_glp',
   'emp_proprietario_nome', 'emp_proprietario_cpf', 'emp_atividade', 'emp_capital_social', 'emp_telefone', 'emp_email',
@@ -16,7 +16,6 @@ const CLI_COLS = [
 const SOCIO_COLS = [
   'nome_completo', 'rg', 'cpf', 'nascimento', 'nome_pai', 'nome_mae', 'participacao',
   'estado_civil', 'recibo_irpf', 'titulo_eleitor', 'doc_url', 'cert_url', 'cert_senha', 'senha_gov',
-  'email', 'conjuge_nome', 'conjuge_cpf', 'conjuge_email',
 ]
 
 type AnyObj = Record<string, unknown>
@@ -213,6 +212,10 @@ export async function saveCliente(payload: AnyObj & { id?: string; lead_id?: str
   emitCrmChange()
   // Sobe o cadastro para a Empresa do Obrigô (não bloqueia; fire-and-forget).
   void syncEmpresaFromNauta(clienteId as string)
+  // 09/11/2026: cadastro completo de lead fechado → contrato da Atuan sai sozinho (contrato-auto.ts)
+  void pool.query(`SELECT lead_id FROM clientes WHERE id = $1`, [clienteId])
+    .then(r => r.rows[0]?.lead_id && import('./contrato-auto').then(m => m.gerarContratoAutomatico(r.rows[0].lead_id)))
+    .catch(() => {})
   return clienteId
 }
 

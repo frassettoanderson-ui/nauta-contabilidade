@@ -18,10 +18,6 @@ export const CLI_FIELDS: Field[] = [
   ['cli_endereco',     'Endereço',             'text', 6],
   ['cli_bairro',       'Bairro',               'text', 4],
   ['cli_cidade_estado','Cidade / Estado',      'cidade_estado', 6],
-  // 09/11/2026: cônjuge (só se casado) — assina a anuência da fiança no contrato da Atuan; opcional no cadastro
-  ['cli_conjuge_nome', 'Cônjuge — nome (se casado)', 'nome', 4],
-  ['cli_conjuge_cpf',  'Cônjuge — CPF',        'cpf', 3],
-  ['cli_conjuge_email','Cônjuge — e-mail',     'text', 5],
 ]
 
 // Campos da empresa. O proprietário do imóvel agora é separado em nome + CPF;
@@ -58,25 +54,17 @@ export const SOCIO_FIELDS: Field[] = [
   ['recibo_irpf',   'Nº recibo de IRPF',   'numero', 4],
   ['titulo_eleitor','Nº título de eleitor','numero', 4],
   ['senha_gov',     'Senha gov.br',        'text', 4],   // opcional — não entra na regra de cadastro completo
-  // 09/11/2026: e-mail (o sócio assina o contrato como fiador) e cônjuge (anuência da fiança) — opcionais no cadastro
-  ['email',         'E-mail',              'text', 4],
-  ['conjuge_nome',  'Cônjuge — nome (se casado)', 'nome', 4],
-  ['conjuge_cpf',   'Cônjuge — CPF',       'cpf', 4],
-  ['conjuge_email', 'Cônjuge — e-mail',    'text', 4],
 ]
 
 export const CLI_TO_SOCIO: [string, string][] = [
   ['cli_nome_completo', 'nome_completo'], ['cli_rg', 'rg'], ['cli_cpf', 'cpf'], ['cli_nascimento', 'nascimento'],
   ['cli_nome_pai', 'nome_pai'], ['cli_nome_mae', 'nome_mae'], ['cli_estado_civil', 'estado_civil'],
   ['cli_recibo_irpf', 'recibo_irpf'], ['cli_titulo_eleitor', 'titulo_eleitor'],
-  ['cli_email', 'email'], ['cli_conjuge_nome', 'conjuge_nome'], ['cli_conjuge_cpf', 'conjuge_cpf'], ['cli_conjuge_email', 'conjuge_email'],
 ]
 
-// Campos opcionais: não contam para "cadastro completo"
-const OPCIONAIS = new Set(['senha_gov', 'email', 'conjuge_nome', 'conjuge_cpf', 'conjuge_email', 'cli_conjuge_nome', 'cli_conjuge_cpf', 'cli_conjuge_email'])
-const CLI_REQ = CLI_FIELDS.map(f => f[0]).filter(k => !OPCIONAIS.has(k))
+const CLI_REQ = CLI_FIELDS.map(f => f[0])
 const EMP_REQ = EMP_FIELDS.map(f => f[0])
-const SOCIO_REQ = SOCIO_FIELDS.map(f => f[0]).filter(k => !OPCIONAIS.has(k))
+const SOCIO_REQ = SOCIO_FIELDS.map(f => f[0]).filter(k => k !== 'senha_gov')
 
 type Obj = Record<string, unknown>
 const filled = (v: unknown) => String(v ?? '').trim() !== ''

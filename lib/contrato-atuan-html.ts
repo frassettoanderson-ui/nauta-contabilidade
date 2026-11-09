@@ -1,7 +1,7 @@
 // Contrato de prestação de serviços da ATUAN (09/11/2026, pedido do usuário: "crie um novo contrato para a Atuan,
 // mantendo o que for válido e fazendo as correções"). Mesma base do contrato da Nauta (contrato-html.ts), com:
-// contratante sempre identificada (empresa com CNPJ ou pessoa física), fiança assinada pelos próprios sócios com
-// anuência do cônjuge, título executivo pela assinatura eletrônica (CPC 784 §4º), cobrança reforçada (honorários de
+// contratante sempre identificada (empresa com CNPJ ou pessoa física), fiança do sócio que assina (em nome próprio),
+// título executivo pela assinatura eletrônica (CPC 784 §4º), cobrança reforçada (honorários de
 // advogado, vencimento antecipado, suspensão por qualquer parcela, reajuste automático), cessão de crédito e
 // notificações por e-mail/WhatsApp. RASCUNHO para revisão jurídica.
 import { tipoFromInteresse, OBJETO, usaEmpresa, usaAbertura, TIPO_LABEL } from './contratos'
@@ -22,29 +22,6 @@ const dataExtenso = () => {
 }
 const linha = (label: string, value: unknown) => `<tr><th>${label}</th><td>${esc(val(value))}</td></tr>`
 
-export interface Fiador { nome: string; cpf: string; rg: string; estadoCivil: string; email: string; conjugeNome: string; conjugeCpf: string; conjugeEmail: string }
-
-// Casado(a) precisa da anuência do cônjuge para a fiança valer (CC art. 1.647, III; Súmula 332 do STJ).
-// União estável não exige (STJ, REsp 1.299.866).
-export const precisaConjuge = (estadoCivil: string) => /casad/i.test(estadoCivil || '')
-
-/** Fiadores = sócios do cadastro; sem sócios, o próprio responsável (cli_*) é o fiador. */
-export function fiadoresDoCliente(cliente: Obj): Fiador[] {
-  const socios: Obj[] = (cliente.socios || []).filter((s: Obj) => s && (tem(s.nome_completo) || tem(s.cpf)))
-  const base = socios.length ? socios.map((s, i) => ({
-    nome: s.nome_completo, cpf: s.cpf, rg: s.rg, estadoCivil: s.estado_civil,
-    // sócio 1 costuma ser o próprio responsável: usa os dados dele quando a linha do sócio não tem
-    email: s.email || (i === 0 ? cliente.cli_email : ''),
-    conjugeNome: s.conjuge_nome || (i === 0 ? cliente.cli_conjuge_nome : ''),
-    conjugeCpf: s.conjuge_cpf || (i === 0 ? cliente.cli_conjuge_cpf : ''),
-    conjugeEmail: s.conjuge_email || (i === 0 ? cliente.cli_conjuge_email : ''),
-  })) : [{
-    nome: cliente.cli_nome_completo, cpf: cliente.cli_cpf, rg: cliente.cli_rg, estadoCivil: cliente.cli_estado_civil, email: cliente.cli_email,
-    conjugeNome: cliente.cli_conjuge_nome, conjugeCpf: cliente.cli_conjuge_cpf, conjugeEmail: cliente.cli_conjuge_email,
-  }]
-  return base.map((f) => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, String(v ?? '').trim()])) as unknown as Fiador)
-}
-
 /** O que falta no cadastro para gerar o contrato da Atuan (vazio = pode gerar). */
 export function pendenciasContratoAtuan(cliente: Obj, lead: Obj): string[] {
   const tipo = tipoFromInteresse(lead?.interesse) || 3
@@ -53,12 +30,6 @@ export function pendenciasContratoAtuan(cliente: Obj, lead: Obj): string[] {
     if (!tem(cliente.emp_nome)) out.push('razão social da empresa')
     if (String(cliente.emp_cnpj ?? '').replace(/\D/g, '').length !== 14) out.push('CNPJ da empresa')
   }
-  fiadoresDoCliente(cliente).forEach((f, i) => {
-    const quem = f.nome || `sócio ${i + 1}`
-    if (!f.estadoCivil) out.push(`estado civil de ${quem}`)
-    if (i > 0 && !f.email) out.push(`e-mail de ${quem} (assina como fiador)`)
-    if (precisaConjuge(f.estadoCivil) && (!f.conjugeNome || !f.conjugeCpf || !f.conjugeEmail)) out.push(`nome, CPF e e-mail do cônjuge de ${quem} (assina a anuência da fiança)`)
-  })
   return out
 }
 
@@ -68,7 +39,9 @@ export function buildContratoAtuanHtml(cliente: Obj, lead: Obj, logos: ContratoL
   const comEmpresa = usaEmpresa(tipo)
   const comAbertura = usaAbertura(tipo) && Number(lead?.valor_abertura) > 0
   const aberturaGratis = tipo === 1 && !(Number(lead?.valor_abertura) > 0)
-  const fiadores = fiadoresDoCliente(cliente)
+  // Fiador = o sócio que assina pela empresa (sócio 1 / responsável), em nome próprio
+  const s1: Obj = (cliente.socios || []).find((s: Obj) => s && (tem(s.nome_completo) || tem(s.cpf))) || {}
+  const fiador = { nome: String(s1.nome_completo || cliente.cli_nome_completo || ''), cpf: String(s1.cpf || cliente.cli_cpf || ''), rg: String(s1.rg || cliente.cli_rg || '') }
   const diaVenc = lead?.honorario_vencimento ? Number(String(lead.honorario_vencimento).slice(8, 10)) || 10 : 10
 
   const nomeContratante = comEmpresa ? esc(val(cliente.emp_nome)) : esc(val(cliente.cli_nome_completo))
@@ -95,13 +68,11 @@ export function buildContratoAtuanHtml(cliente: Obj, lead: Obj, logos: ContratoL
        ${linha('E-mail', cliente.cli_email)}
        ${linha('Telefone / WhatsApp', lead?.whatsapp)}`
 
-  const blocoFiadores = comEmpresa ? fiadores.map((f, i) => `
+  const blocoFiadores = comEmpresa ? `
     <table class="dados">
-      ${linha(`Fiador ${i + 1}`, f.nome)}
-      ${linha('CPF / RG', `${val(f.cpf)} / ${val(f.rg)}`)}
-      ${linha('Estado civil', f.estadoCivil)}
-      ${precisaConjuge(f.estadoCivil) ? linha('Cônjuge anuente (nome / CPF)', `${val(f.conjugeNome)} / ${val(f.conjugeCpf)}`) : ''}
-    </table>`).join('') : ''
+      ${linha('Fiador', fiador.nome)}
+      ${linha('CPF / RG', `${val(fiador.cpf)} / ${val(fiador.rg)}`)}
+    </table>` : ''
 
   const aberturaLinha = comAbertura
     ? `<p><b>5.2.</b> Pela ${tipo === 1 ? 'constituição/abertura da empresa' : 'execução dos serviços iniciais de implantação'}, a CONTRATANTE pagará à CONTRATADA o valor único de <b>R$ ${brl(lead?.valor_abertura)}</b>, devido no ato da contratação.</p>`
@@ -122,22 +93,12 @@ export function buildContratoAtuanHtml(cliente: Obj, lead: Obj, logos: ContratoL
     ? `<div class="obs-box"><div class="obs-titulo">Condições Especiais Negociadas</div><p>${nl2br(obsNeg)}</p></div>`
     : ''
 
-  const assFiadores = comEmpresa ? fiadores.map((f) => `
+  const tabelaFiadores = comEmpresa ? `<table class="sigs"><tr>
       <td class="sig">
         <div class="sig-line"></div>
-        <div class="sig-name">${esc(val(f.nome))}</div>
-        <div class="sig-role">CPF: ${esc(val(f.cpf))} — FIADOR e principal pagador, em nome próprio</div>
-      </td>`) : []
-  const assConjuges = (comEmpresa ? fiadores : []).filter((f) => precisaConjuge(f.estadoCivil)).map((f) => `
-      <td class="sig">
-        <div class="sig-line"></div>
-        <div class="sig-name">${esc(val(f.conjugeNome))}</div>
-        <div class="sig-role">CPF: ${esc(val(f.conjugeCpf))} — CÔNJUGE ANUENTE da fiança de ${esc(val(f.nome))}</div>
-      </td>`)
-  const celulas = [...assFiadores, ...assConjuges]
-  const linhasAss: string[] = []
-  for (let i = 0; i < celulas.length; i += 2) linhasAss.push(`<tr>${celulas[i]}${celulas[i + 1] ?? '<td class="sig"></td>'}</tr>`)
-  const tabelaFiadores = linhasAss.length ? `<table class="sigs">${linhasAss.join('')}</table>` : ''
+        <div class="sig-name">${esc(val(fiador.nome))}</div>
+        <div class="sig-role">CPF: ${esc(val(fiador.cpf))} — FIADOR e principal pagador, em nome próprio</div>
+      </td><td class="sig"></td></tr></table>` : ''
 
   const Cl = (n: number, titulo: string, corpo: string) => `<h2><span class="cl-num">CLÁUSULA ${n}</span> ${titulo}</h2>${corpo}`
 
@@ -175,9 +136,9 @@ ${CONTRATO_CSS}</style></head>
       ${k.responsavel ? linha('Responsável Técnico', k.responsavel) : ''}
     </table>
 
-    ${comEmpresa ? `<div class="parte-titulo">Fiadores (sócios)</div>${blocoFiadores}` : ''}
+    ${comEmpresa ? `<div class="parte-titulo">Fiador</div>${blocoFiadores}` : ''}
 
-    <p class="preambulo">Pelo presente instrumento particular, as partes acima qualificadas, doravante denominadas CONTRATADA e CONTRATANTE${comEmpresa ? ', com a intervenção dos FIADORES e, quando casados, de seus cônjuges anuentes' : ''}, ajustam a prestação de serviços profissionais de contabilidade, segundo as cláusulas e condições adiante.</p>
+    <p class="preambulo">Pelo presente instrumento particular, as partes acima qualificadas, doravante denominadas CONTRATADA e CONTRATANTE${comEmpresa ? ', com a intervenção do FIADOR' : ''}, ajustam a prestação de serviços profissionais de contabilidade, segundo as cláusulas e condições adiante.</p>
 
     ${Cl(1, '– DO OBJETO', `<p>${OBJETO[tipo]}</p>${sucessaoAbertura}`)}
 
@@ -225,7 +186,7 @@ ${CONTRATO_CSS}</style></head>
       <p><b>4.3.</b> A CONTRATADA manterá as informações compartilhadas em ambiente físico e/ou virtual protegido por medidas técnicas e administrativas adequadas, e manterá sigilo e confidencialidade dos dados a que tiver acesso, durante a vigência do contrato e após o seu término.</p>
       <p><b>4.4.</b> Ocorrendo qualquer incidente de segurança, a parte ciente notificará a outra em prazo razoável, informando a natureza dos dados afetados, os riscos envolvidos e as medidas adotadas.</p>
       <p><b>4.5.</b> A CONTRATADA não será responsável por perdas ou danos causados no âmbito do tratamento realizado pela CONTRATANTE, devendo esta indenizar terceiros e a CONTRATADA pelo valor integral dos prejuízos.</p>
-      <p><b>4.6.</b> As partes autorizam o tratamento dos dados cadastrais da CONTRATANTE e dos FIADORES para a cobrança dos valores deste contrato, inclusive protesto, inscrição em cadastros de crédito e cessão de crédito (cláusula 11.3), com base no art. 7º, incisos V, IX e X, da LGPD.</p>`)}
+      <p><b>4.6.</b> As partes autorizam o tratamento dos dados cadastrais da CONTRATANTE e do FIADOR para a cobrança dos valores deste contrato, inclusive protesto, inscrição em cadastros de crédito e cessão de crédito (cláusula 11.3), com base no art. 7º, incisos V, IX e X, da LGPD.</p>`)}
 
     ${Cl(5, '– DOS HONORÁRIOS E DA COBRANÇA', `
       <p><b>5.1.</b> Pela execução dos serviços constantes no “Anexo 1”, a CONTRATANTE pagará à CONTRATADA, mensalmente, honorários no valor de <b>R$ ${brl(lead?.valor_honorario)}</b>, com vencimento no dia <b>${diaVenc}</b> de cada mês, referentes aos serviços do mês anterior, por <b>boleto bancário ou PIX</b> emitidos em nome da CONTRATADA (diretamente ou por instituição de pagamento por ela contratada). O pagamento só se considera feito com a compensação do valor em favor da CONTRATADA.</p>
@@ -235,7 +196,7 @@ ${CONTRATO_CSS}</style></head>
       <p><b>5.4.</b> <b>Atraso.</b> Qualquer valor não pago no vencimento será acrescido, de pleno direito e independentemente de aviso, de: (a) multa de 2% (dois por cento); (b) juros de mora de 1% (um por cento) ao mês, <i>pro rata die</i>; (c) correção monetária pelo IPCA/IBGE; (d) despesas de cobrança, protesto e cartório; e (e) honorários advocatícios de <b>10% (dez por cento)</b> na cobrança extrajudicial e de <b>20% (vinte por cento)</b> na cobrança judicial, calculados sobre o débito atualizado.</p>
       <p><b>5.4.1.</b> Pagamento parcial será imputado primeiro nas despesas e encargos e depois no principal (art. 354 do Código Civil). O recebimento de valor em atraso, ou fora destas condições, é mera tolerância e não altera o contrato.</p>
       <p><b>5.5.</b> <b>Suspensão.</b> O atraso de <b>qualquer parcela</b> por mais de <b>15 (quinze) dias</b> faculta à CONTRATADA suspender a prestação dos serviços, mediante simples comunicação pelos canais da cláusula 11, até a quitação integral. A suspensão não interrompe a contagem dos honorários e não gera responsabilidade da CONTRATADA por multas, autuações ou prazos perdidos no período, que correm por conta exclusiva da CONTRATANTE.</p>
-      <p><b>5.6.</b> <b>Protesto e negativação.</b> Persistindo a inadimplência, a CONTRATADA fica expressamente autorizada a promover o <b>protesto do débito em cartório</b> e a <b>inscrição da CONTRATANTE e dos FIADORES nos órgãos de proteção ao crédito</b> (Serasa, SPC, Boa Vista e congêneres), sem prejuízo da cobrança judicial ou extrajudicial do valor devido, acrescido dos encargos da cláusula 5.4.</p>
+      <p><b>5.6.</b> <b>Protesto e negativação.</b> Persistindo a inadimplência, a CONTRATADA fica expressamente autorizada a promover o <b>protesto do débito em cartório</b> e a <b>inscrição da CONTRATANTE e do FIADOR nos órgãos de proteção ao crédito</b> (Serasa, SPC, Boa Vista e congêneres), sem prejuízo da cobrança judicial ou extrajudicial do valor devido, acrescido dos encargos da cláusula 5.4.</p>
       <p><b>5.7.</b> <b>Vencimento antecipado.</b> O atraso de qualquer parcela por mais de <b>30 (trinta) dias</b>, a falência, recuperação judicial ou encerramento irregular das atividades da CONTRATANTE, ou o descumprimento de cláusula deste contrato, faculta à CONTRATADA declarar o contrato rescindido por culpa da CONTRATANTE e exigir de imediato, de uma só vez: (a) todas as parcelas vencidas, com os encargos da cláusula 5.4; (b) o valor de 1 (uma) mensalidade, correspondente ao aviso prévio da cláusula 7; (c) a 13ª parcela proporcional; (d) a multa da cláusula 7.5; e (e) a multa de fidelidade, quando houver.</p>
       <p><b>5.8.</b> <b>Reajuste.</b> Os honorários serão reajustados <b>automaticamente</b> a cada 12 (doze) meses de vigência, pela variação acumulada do IPCA/IBGE (ou do índice que o substituir), independentemente de aditivo ou de concordância da CONTRATANTE. Serão ainda repactuados quando houver mudança do regime de tributação, aumento do volume de lançamentos ou o número de empregados ultrapassar o previsto, mediante comunicação prévia de 30 (trinta) dias.</p>
       <p><b>5.9.</b> <b>Serviços extras.</b> Serviços não previstos no “Anexo 1” — tais como alteração contratual, abertura/baixa de empresa, declaração de IRPF, certidões, cálculo de tributos em atraso, retificações decorrentes de informações inidôneas, incompletas ou intempestivas da CONTRATANTE, entre outros — serão cobrados à parte, pelo valor da tabela de preços vigente da CONTRATADA ou do orçamento enviado. O aceite do orçamento pela CONTRATANTE <b>por qualquer meio escrito, inclusive e-mail ou WhatsApp</b>, torna o valor <b>certo, líquido e exigível</b>, com vencimento na data do orçamento ou, na falta desta, em 10 (dez) dias do aceite.</p>
@@ -260,23 +221,23 @@ ${CONTRATO_CSS}</style></head>
       <p>O presente contrato não gera qualquer vínculo empregatício entre as partes, ou entre a CONTRATANTE e os prepostos da CONTRATADA.</p>`)}
 
     ${Cl(9, '– DA FIANÇA', comEmpresa ? `
-      <p><b>9.1.</b> Os FIADORES qualificados no preâmbulo, sócios da CONTRATANTE, assinam este contrato <b>em nome próprio</b>, como <b>fiadores e principais pagadores</b>, solidariamente responsáveis com a CONTRATANTE e entre si por todas as obrigações deste contrato — honorários, 13ª parcela, serviços extras aceitos, multas, encargos, despesas de cobrança e honorários advocatícios.</p>
+      <p><b>9.1.</b> O FIADOR qualificado no preâmbulo, sócio da CONTRATANTE, assina este contrato <b>em nome próprio</b>, como <b>fiador e principal pagador</b>, solidariamente responsável com a CONTRATANTE por todas as obrigações deste contrato — honorários, 13ª parcela, serviços extras aceitos, multas, encargos, despesas de cobrança e honorários advocatícios.</p>
       <p><b>9.2.</b> O sócio que assina como representante legal da CONTRATANTE declara que sua assinatura vale <b>também, e de forma autônoma, como fiador em nome próprio</b>.</p>
-      <p><b>9.3.</b> Os FIADORES renunciam expressamente aos benefícios de ordem e de divisão e às faculdades dos arts. 827, 829, parágrafo único, 830, 835 e 838 do Código Civil, na máxima extensão permitida em lei.</p>
-      <p><b>9.4.</b> A fiança vigora até a extinção do contrato e a quitação integral de todas as obrigações, ainda que o contrato seja prorrogado ou os honorários reajustados. A saída do fiador do quadro social não o libera das obrigações vencidas até a data em que a CONTRATADA for comunicada por escrito da alteração e for apresentado novo fiador idôneo.</p>
-      <p><b>9.5.</b> O cônjuge do fiador casado assina este contrato concedendo a <b>outorga conjugal</b> exigida pelo art. 1.647, III, do Código Civil. Cada FIADOR declara, sob as penas da lei, que o estado civil informado é verdadeiro; a declaração falsa não invalida a sua responsabilidade pessoal.</p>` : `
+      <p><b>9.3.</b> O FIADOR renuncia expressamente aos benefícios de ordem e de divisão e às faculdades dos arts. 827, 829, parágrafo único, 830, 835 e 838 do Código Civil, na máxima extensão permitida em lei.</p>
+      <p><b>9.4.</b> A fiança vigora até a extinção do contrato e a quitação integral de todas as obrigações, ainda que o contrato seja prorrogado ou os honorários reajustados. A saída do FIADOR do quadro social não o libera das obrigações vencidas até a data em que a CONTRATADA for comunicada por escrito da alteração e for apresentado novo fiador idôneo.</p>
+` : `
       <p><b>9.1.</b> Sendo a CONTRATANTE pessoa física, ela responde pessoalmente por todas as obrigações deste contrato; constituída a empresa, aplica-se a cláusula 1.1.</p>`)}
 
     ${Cl(10, '– DO TÍTULO EXECUTIVO E DA ASSINATURA ELETRÔNICA', `
-      <p><b>10.1.</b> As partes, FIADORES e cônjuges anuentes reconhecem como válida a assinatura deste contrato por meio eletrônico, com identificação do signatário (nome, CPF, e-mail/telefone, IP, data e hora) e verificação de integridade do documento pelo provedor de assinatura, nos termos da MP nº 2.200-2/2001 (art. 10, § 2º) e da Lei nº 14.063/2020.</p>
+      <p><b>10.1.</b> As partes e o FIADOR reconhecem como válida a assinatura deste contrato por meio eletrônico, com identificação do signatário (nome, CPF, e-mail/telefone, IP, data e hora) e verificação de integridade do documento pelo provedor de assinatura, nos termos da MP nº 2.200-2/2001 (art. 10, § 2º) e da Lei nº 14.063/2020.</p>
       <p><b>10.2.</b> Este contrato constitui <b>título executivo extrajudicial</b> (art. 784, III, do Código de Processo Civil), <b>dispensada a assinatura de testemunhas</b> por ter sido assinado eletronicamente com integridade conferida pelo provedor de assinatura (art. 784, § 4º, do CPC).</p>
       <p><b>10.3.</b> São líquidos e exigíveis por este título: as mensalidades pelo valor da cláusula 5.1 (com os reajustes da cláusula 5.8), a 13ª parcela, os serviços extras aceitos na forma da cláusula 5.9, as multas e os encargos da cláusula 5.4, apurados por simples cálculo aritmético.</p>`)}
 
     ${Cl(11, '– DAS COMUNICAÇÕES E DISPOSIÇÕES GERAIS', `
-      <p><b>11.1.</b> Valem como comunicação, notificação e constituição em mora as mensagens enviadas aos <b>e-mails e números de WhatsApp</b> informados neste contrato ou no cadastro da CONTRATANTE e dos FIADORES, que se obrigam a mantê-los atualizados. A mensagem enviada ao contato cadastrado considera-se recebida, ainda que não lida.</p>
+      <p><b>11.1.</b> Valem como comunicação, notificação e constituição em mora as mensagens enviadas aos <b>e-mails e números de WhatsApp</b> informados neste contrato ou no cadastro da CONTRATANTE e do FIADOR, que se obrigam a mantê-los atualizados. A mensagem enviada ao contato cadastrado considera-se recebida, ainda que não lida.</p>
       <p><b>11.2.</b> A tolerância de qualquer das partes quanto ao descumprimento de cláusula é mera liberalidade e não implica novação, renúncia ou alteração do contrato.</p>
-      <p><b>11.3.</b> A CONTRATADA poderá ceder ou transferir os créditos deste contrato, ou contratar terceiros para a sua cobrança, independentemente de anuência da CONTRATANTE e dos FIADORES, que desde já se dão por cientes (art. 290 do Código Civil).</p>
-      <p><b>11.4.</b> Este contrato obriga as partes, os FIADORES e seus herdeiros e sucessores, inclusive em caso de transformação, incorporação, fusão, cisão ou alteração do quadro social da CONTRATANTE.</p>
+      <p><b>11.3.</b> A CONTRATADA poderá ceder ou transferir os créditos deste contrato, ou contratar terceiros para a sua cobrança, independentemente de anuência da CONTRATANTE e do FIADOR, que desde já se dão por cientes (art. 290 do Código Civil).</p>
+      <p><b>11.4.</b> Este contrato obriga as partes, o FIADOR e seus herdeiros e sucessores, inclusive em caso de transformação, incorporação, fusão, cisão ou alteração do quadro social da CONTRATANTE.</p>
       <p><b>11.5.</b> Se alguma cláusula for considerada inválida, as demais continuam válidas.</p>`)}
 
     ${Cl(12, '– DO FORO', `

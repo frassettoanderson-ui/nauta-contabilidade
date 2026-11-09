@@ -8,7 +8,7 @@ export async function GET(_req: NextRequest, { params }: { params: { cnpj: strin
   const d = String(params.cnpj || '').replace(/\D/g, '')
   if (d.length !== 14) return NextResponse.json({ error: 'CNPJ inválido' }, { status: 400 })
   try {
-    const r = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${d}`, { signal: AbortSignal.timeout(15000), cache: 'no-store' })
+    const r = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${d}`, { signal: AbortSignal.timeout(15000), cache: 'no-store', headers: { 'User-Agent': 'NautaCadastro/1.0', Accept: 'application/json' } })
     if (!r.ok) return NextResponse.json({ error: 'CNPJ não encontrado' }, { status: 404 })
     const j = await r.json()
     const cep = String(j.cep ?? '').replace(/\D/g, '')

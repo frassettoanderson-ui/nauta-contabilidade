@@ -2,12 +2,27 @@
 
 import { useEffect, useState } from 'react'
 import Image from 'next/image'
-import { Loader2, Check, AlertCircle } from 'lucide-react'
+import { Loader2, Check, AlertCircle, Upload } from 'lucide-react'
 import { CLI_FIELDS, EMP_FIELDS, SOCIO_FIELDS } from '@/lib/cadastro'
 import SmartField from '@/components/cadastro/SmartField'
-import type { CEPData } from '@/lib/form-masks'
+import { fetchCNPJ, type CEPData } from '@/lib/form-masks'
 
 type Obj = Record<string, unknown>
+
+// 09/11/2026 (usuário): o link se molda à necessidade — 1ª pergunta do formulário. Abertura não pede CNPJ etc.
+// value = mesmo texto do "interesse" do lead no comercial (lib/crm-config.ts INTERESSES).
+type Nec = { v: string; titulo: string; desc: string; esconde: string[]; rotulos?: Record<string, string>; empTitulo?: string; semSocios?: boolean }
+const NECESSIDADES: Nec[] = [
+  { v: 'Abrir minha empresa', titulo: 'Abrir uma empresa', desc: 'Ainda não tenho CNPJ', esconde: ['emp_cnpj', 'emp_regime'],
+    empTitulo: 'Empresa que vamos abrir', rotulos: { emp_nome: 'Nome desejado para a empresa', emp_fantasia: 'Nome fantasia (se já tiver)', emp_endereco: 'Endereço onde a empresa vai funcionar', emp_atividade: 'O que a empresa vai fazer' } },
+  { v: 'Abrir MEI', titulo: 'Abrir um MEI', desc: 'Microempreendedor individual', esconde: ['emp_cnpj', 'emp_regime', 'emp_capital_social', 'emp_edificacao'], semSocios: true,
+    empTitulo: 'MEI que vamos abrir', rotulos: { emp_nome: 'Nome desejado para o MEI', emp_fantasia: 'Nome fantasia (se já tiver)', emp_endereco: 'Endereço onde vai trabalhar', emp_atividade: 'O que você vai fazer' } },
+  { v: 'Trocar de contador', titulo: 'Trocar de contador', desc: 'Já tenho empresa com CNPJ', esconde: [] },
+  { v: 'Deixar de ser MEI', titulo: 'Deixar de ser MEI', desc: 'Meu MEI vai virar ME/LTDA', esconde: [], rotulos: { emp_nome: 'Nome atual do MEI', emp_cnpj: 'CNPJ do MEI' } },
+  { v: 'BPO Financeiro', titulo: 'BPO Financeiro', desc: 'Gestão financeira da empresa', esconde: [] },
+  { v: 'Outro', titulo: 'Outro serviço', desc: 'Alteração, regularização…', esconde: [] },
+]
+const necDe = (v: unknown) => NECESSIDADES.find(n => n.v.toLowerCase() === String(v ?? '').trim().toLowerCase()) ?? null
 
 function makeCEPFill(setter: (k: string, v: unknown) => void, prefix: string) {
   return (data: CEPData) => {
@@ -28,6 +43,27 @@ function Secao({ titulo, children }: { titulo: string; children: React.ReactNode
   )
 }
 
+// 09/11/2026 (usuário): o que está na CNH não é pedido — o cliente anexa a CNH (obrigatória) e os dados saem dela
+const CNH_CLI: Record<string, string> = { cli_rg: 'rg', cli_cpf: 'cpf', cli_nascimento: 'nascimento', cli_nome_pai: 'pai', cli_nome_mae: 'mae' }
+const CNH_SOC: Record<string, string> = { rg: 'rg', cpf: 'cpf', nascimento: 'nascimento', nome_pai: 'pai', nome_mae: 'mae' }
+type CnhInfo = { nome: string; lida: boolean }
+
+function CnhUpload({ titulo, info, enviando, onFile }: { titulo: string; info: CnhInfo | null; enviando: boolean; onFile: (f: File) => void }) {
+  return (
+    <div className="sm:col-span-2 rounded-xl p-3" style={{ background: info ? 'rgba(34,197,94,0.08)' : 'rgba(11,188,212,0.08)', border: `1px dashed ${info ? 'rgba(34,197,94,0.5)' : 'rgba(11,188,212,0.5)'}` }}>
+      <p className="text-xs font-bold text-white mb-1">{titulo} <span className="text-red-400">*</span></p>
+      <p className="text-[11px] text-gray-400 mb-2">Foto nítida (frente e verso, aberta) ou PDF da CNH digital. RG, CPF, nascimento e filiação saem dela — não precisa digitar.</p>
+      <label className="inline-flex items-center gap-2 h-9 px-3 rounded-lg text-xs font-bold text-white cursor-pointer" style={{ background: info ? '#16a34a' : '#0BBCD4' }}>
+        {enviando ? <Loader2 size={14} className="animate-spin" /> : info ? <Check size={14} /> : <Upload size={14} />}
+        {enviando ? 'Enviando…' : info ? 'CNH enviada — trocar' : 'Anexar CNH'}
+        <input type="file" accept="image/*,application/pdf" className="hidden" disabled={enviando}
+          onChange={e => { const f = e.target.files?.[0]; if (f) onFile(f); e.target.value = '' }} />
+      </label>
+      {info && <p className="text-[11px] text-gray-400 mt-1.5">{info.nome}{info.lida ? ' · dados lidos da CNH ✓' : ' · nossa equipe confere os dados'}</p>}
+    </div>
+  )
+}
+
 // Ficha de cadastro preenchida pelo próprio cliente (sem login). `api` = rota que devolve (GET)
 // e recebe (POST) os dados: link do cliente do onboarding ou link avulso.
 export default function FichaPublica({ api }: { api: string }) {
@@ -42,6 +78,13 @@ export default function FichaPublica({ api }: { api: string }) {
   const [s2, setS2] = useState(false)
   const [s3, setS3] = useState(false)
   const [senhaGov, setSenhaGov] = useState('')
+  const [nec, setNec] = useState<Nec | null>(null)
+  const [cnh, setCnh] = useState<Record<number, CnhInfo | null>>({})
+  const [cnhEnv, setCnhEnv] = useState<number | null>(null)
+  const [cnhUrls, setCnhUrls] = useState<string[]>([])
+  const [socio1Outro, setSocio1Outro] = useState(false)
+  const [cnpjAviso, setCnpjAviso] = useState(false)
+  const [cnpjPerguntado, setCnpjPerguntado] = useState('')
 
   useEffect(() => {
     fetch(api).then(async r => {
@@ -54,6 +97,7 @@ export default function FichaPublica({ api }: { api: string }) {
       setSocios([0, 1, 2].map(i => ss[i] ?? {}))
       if (ss[1]?.nome_completo || ss[1]?.cpf) setS2(true)
       if (ss[2]?.nome_completo || ss[2]?.cpf) setS3(true)
+      setNec(necDe(d.necessidade))
       setLoading(false)
     }).catch(() => { setErro('Erro ao carregar o cadastro.'); setLoading(false) })
   }, [api])
@@ -62,13 +106,66 @@ export default function FichaPublica({ api }: { api: string }) {
   const setEmpK = (k: string, v: unknown) => setEmp(s => ({ ...s, [k]: v }))
   const setSocioK = (i: number, k: string, v: unknown) => setSocios(s => s.map((x, j) => j === i ? { ...x, [k]: v } : x))
 
+  // quem: 0 = titular ("Seus dados"); 1..3 = sócio N
+  async function enviarCnh(quem: number, f: File) {
+    setCnhEnv(quem)
+    try {
+      const fd = new FormData(); fd.append('file', f); fd.append('quem', quem === 0 ? 'Titular' : `Sócio ${quem}`)
+      const r = await fetch(`${api}/cnh`, { method: 'POST', body: fd })
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok) { alert(j.error || 'Erro ao enviar a CNH.'); return }
+      if (j.url) setCnhUrls(u => [...u, j.url])
+      const d = (j.dados || {}) as Record<string, string>
+      const preenche = (o: Obj, mapa: Record<string, string>, nomeK: string) => {
+        const n = { ...o }
+        for (const [k, dk] of Object.entries(mapa)) if (d[dk] && !String(n[k] ?? '').trim()) n[k] = d[dk]
+        if (d.nome && !String(n[nomeK] ?? '').trim()) n[nomeK] = d.nome
+        return n
+      }
+      if (quem === 0) setCli(c => preenche(c, CNH_CLI, 'cli_nome_completo'))
+      else setSocios(ss => ss.map((x, i) => i === quem - 1 ? preenche(x, CNH_SOC, 'nome_completo') : x))
+      setCnh(c => ({ ...c, [quem]: { nome: f.name, lida: !!j.dados } }))
+    } catch { alert('Erro ao enviar a CNH. Tente de novo.') }
+    finally { setCnhEnv(null) }
+  }
+
+  // CNPJ digitado (fora abertura): oferece preencher sozinho pelo cartão CNPJ da Receita
+  async function onEmpChange(k: string, v: unknown) {
+    setEmpK(k, v)
+    if (k !== 'emp_cnpj' || !nec || /abrir/i.test(nec.v)) return
+    const dig = String(v ?? '').replace(/\D/g, '')
+    if (dig.length !== 14 || dig === cnpjPerguntado) return
+    setCnpjPerguntado(dig)
+    if (!window.confirm('Quer preencher os dados da empresa automaticamente, com as informações do cartão CNPJ (Receita Federal)?')) return
+    const c = await fetchCNPJ(dig)
+    if (!c) { alert('Não consegui consultar esse CNPJ agora. Preencha manualmente, por favor.'); return }
+    setEmp(e => ({ ...e,
+      emp_nome: c.razao_social || e.emp_nome, emp_fantasia: c.nome_fantasia || e.emp_fantasia,
+      emp_cep: c.cep || e.emp_cep, emp_endereco: [c.logradouro, c.numero].filter(Boolean).join(', ') || e.emp_endereco,
+      emp_bairro: c.bairro || e.emp_bairro, emp_cidade_estado: c.municipio ? `${c.municipio}/${c.uf}` : e.emp_cidade_estado,
+      emp_telefone: c.telefone || e.emp_telefone, emp_atividade: c.atividade || e.emp_atividade }))
+    setCnpjAviso(true)
+  }
+
   async function enviar() {
+    if (!nec) { alert('Escolha primeiro o que você precisa (no início do formulário).'); window.scrollTo({ top: 0, behavior: 'smooth' }); return }
+    const outro1 = !nec.semSocios && socio1Outro
+    const faltaCnh = [!cnh[0] && 'a sua CNH', outro1 && !cnh[1] && 'a CNH do Sócio 1', !nec.semSocios && s2 && !cnh[2] && 'a CNH do Sócio 2', !nec.semSocios && s3 && !cnh[3] && 'a CNH do Sócio 3'].filter(Boolean)
+    if (faltaCnh.length) { alert(`Falta anexar ${faltaCnh.join(', ')}.`); return }
     setSaving(true)
-    const ativos = [true, s2, s3]
+    const ativos = [true, !nec.semSocios && s2, !nec.semSocios && s3]
     const sociosOut = socios.map((s, i) => ativos[i] ? s : {})
+    if (!outro1) {
+      // sócio 1 = quem está preenchendo: dados pessoais vêm de "Seus dados" (e da CNH dele)
+      const b: Obj = { ...sociosOut[0], nome_completo: cli.cli_nome_completo }
+      for (const [ck, sk] of [['cli_rg', 'rg'], ['cli_cpf', 'cpf'], ['cli_nascimento', 'nascimento'], ['cli_nome_pai', 'nome_pai'], ['cli_nome_mae', 'nome_mae'], ['cli_estado_civil', 'estado_civil'], ['cli_recibo_irpf', 'recibo_irpf'], ['cli_titulo_eleitor', 'titulo_eleitor']])
+        if (cli[ck]) b[sk] = cli[ck]
+      if (nec.semSocios) b.participacao = 100
+      sociosOut[0] = b
+    }
     const r = await fetch(api, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...cli, ...emp, socios: sociosOut, senha_gov: senhaGov }),
+      body: JSON.stringify({ ...cli, ...emp, ...(nec ? Object.fromEntries(nec.esconde.map(k => [k, emp[k] ?? null])) : {}), socios: sociosOut, senha_gov: senhaGov, necessidade: nec?.v ?? null, ...(cnhUrls.length ? { cli_cnh_arquivos: cnhUrls } : {}) }),
     })
     setSaving(false)
     if (r.ok) setEnviado(true)
@@ -102,9 +199,25 @@ export default function FichaPublica({ api }: { api: string }) {
           <p className="text-gray-500 text-sm text-center mt-1">Preencha seus dados abaixo. Leva poucos minutos.</p>
         </div>
 
+        <Secao titulo="O que você precisa?">
+          <div className="grid grid-cols-2 gap-2">
+            {NECESSIDADES.map(n => (
+              <button key={n.v} type="button" onClick={() => setNec(n)}
+                className="rounded-xl p-3 text-left transition-colors"
+                style={{ background: nec?.v === n.v ? 'rgba(11,188,212,0.18)' : 'rgba(255,255,255,0.04)', border: `1px solid ${nec?.v === n.v ? '#0BBCD4' : 'rgba(255,255,255,0.10)'}` }}>
+                <span className="block text-sm font-bold text-white">{n.titulo}</span>
+                <span className="block text-[11px] text-gray-400 mt-0.5">{n.desc}</span>
+              </button>
+            ))}
+          </div>
+          {!nec && <p className="text-xs text-gray-500 mt-3">Escolha uma opção para ver os campos do seu cadastro.</p>}
+        </Secao>
+
+        {nec && <>
         <Secao titulo="Seus dados">
           <div className="grid sm:grid-cols-2 gap-3">
-            {CLI_FIELDS.map(([k, label, type]) => (
+            <CnhUpload titulo="Sua CNH (carteira de motorista)" info={cnh[0] ?? null} enviando={cnhEnv === 0} onFile={f => enviarCnh(0, f)} />
+            {CLI_FIELDS.filter(([k]) => !(k in CNH_CLI)).map(([k, label, type]) => (
               <SmartField key={k} label={label} type={type}
                 value={(cli[k] as string) || ''}
                 onChange={v => setCliK(k, v)}
@@ -114,12 +227,17 @@ export default function FichaPublica({ api }: { api: string }) {
           </div>
         </Secao>
 
-        <Secao titulo="Dados da empresa">
+        <Secao titulo={nec.empTitulo ?? 'Dados da empresa'}>
+          {cnpjAviso && (
+            <p className="text-xs mb-3 rounded-lg p-2.5" style={{ background: 'rgba(251,191,36,0.1)', color: '#fbbf24', border: '1px solid rgba(251,191,36,0.3)' }}>
+              Preenchemos com os dados do cartão CNPJ (Receita Federal). Confira e atualize manualmente o que tiver mudado.
+            </p>
+          )}
           <div className="grid sm:grid-cols-2 gap-3">
-            {EMP_FIELDS.map(([k, label, type]) => (
-              <SmartField key={k} label={label} type={type}
+            {EMP_FIELDS.filter(([k]) => !nec.esconde.includes(k)).map(([k, label, type]) => (
+              <SmartField key={k} label={nec.rotulos?.[k] ?? label} type={type}
                 value={(emp[k] as string) || ''}
-                onChange={v => setEmpK(k, v)}
+                onChange={v => onEmpChange(k, v)}
                 onCEPFill={type === 'cep' ? makeCEPFill(setEmpK, 'emp_') : undefined}
               />
             ))}
@@ -135,9 +253,13 @@ export default function FichaPublica({ api }: { api: string }) {
           </div>
         </Secao>
 
-        <Secao titulo="Sócio 1">
+        <Secao titulo={nec.semSocios ? 'Titular do MEI' : 'Sócio 1'}>
+          {!nec.semSocios && (
+            <label className="flex items-center gap-2 mb-3 cursor-pointer"><input type="checkbox" checked={!socio1Outro} onChange={e => setSocio1Outro(!e.target.checked)} className="w-4 h-4 accent-[#0BBCD4]" /><span className="text-sm text-gray-300">Eu sou o sócio 1 (meus dados acima)</span></label>
+          )}
           <div className="grid sm:grid-cols-2 gap-3">
-            {SOCIO_FIELDS.map(([k, label, type]) => (
+            {socio1Outro && !nec.semSocios && <CnhUpload titulo="CNH do Sócio 1" info={cnh[1] ?? null} enviando={cnhEnv === 1} onFile={f => enviarCnh(1, f)} />}
+            {SOCIO_FIELDS.filter(([k]) => !(k in CNH_SOC) && ((socio1Outro && !nec.semSocios) || !['nome_completo', 'estado_civil', 'recibo_irpf', 'titulo_eleitor'].includes(k)) && !(nec.semSocios && k === 'participacao')).map(([k, label, type]) => (
               <SmartField key={k} label={label} type={type}
                 value={(socios[0]?.[k] as string) || ''}
                 onChange={v => setSocioK(0, k, v)}
@@ -146,11 +268,13 @@ export default function FichaPublica({ api }: { api: string }) {
           </div>
         </Secao>
 
+        {!nec.semSocios && <>
         <label className="flex items-center gap-2 mb-4 cursor-pointer"><input type="checkbox" checked={s2} onChange={e => setS2(e.target.checked)} className="w-4 h-4 accent-[#0BBCD4]" /><span className="text-sm text-gray-300">Adicionar Sócio 2</span></label>
-        {s2 && <Secao titulo="Sócio 2"><div className="grid sm:grid-cols-2 gap-3">{SOCIO_FIELDS.map(([k, label, type]) => <SmartField key={k} label={label} type={type} value={(socios[1]?.[k] as string) || ''} onChange={v => setSocioK(1, k, v)} />)}</div></Secao>}
+        {s2 && <Secao titulo="Sócio 2"><div className="grid sm:grid-cols-2 gap-3"><CnhUpload titulo="CNH do Sócio 2" info={cnh[2] ?? null} enviando={cnhEnv === 2} onFile={f => enviarCnh(2, f)} />{SOCIO_FIELDS.filter(([k]) => !(k in CNH_SOC)).map(([k, label, type]) => <SmartField key={k} label={label} type={type} value={(socios[1]?.[k] as string) || ''} onChange={v => setSocioK(1, k, v)} />)}</div></Secao>}
 
         <label className="flex items-center gap-2 mb-4 cursor-pointer"><input type="checkbox" checked={s3} onChange={e => setS3(e.target.checked)} className="w-4 h-4 accent-[#0BBCD4]" /><span className="text-sm text-gray-300">Adicionar Sócio 3</span></label>
-        {s3 && <Secao titulo="Sócio 3"><div className="grid sm:grid-cols-2 gap-3">{SOCIO_FIELDS.map(([k, label, type]) => <SmartField key={k} label={label} type={type} value={(socios[2]?.[k] as string) || ''} onChange={v => setSocioK(2, k, v)} />)}</div></Secao>}
+        {s3 && <Secao titulo="Sócio 3"><div className="grid sm:grid-cols-2 gap-3"><CnhUpload titulo="CNH do Sócio 3" info={cnh[3] ?? null} enviando={cnhEnv === 3} onFile={f => enviarCnh(3, f)} />{SOCIO_FIELDS.filter(([k]) => !(k in CNH_SOC)).map(([k, label, type]) => <SmartField key={k} label={label} type={type} value={(socios[2]?.[k] as string) || ''} onChange={v => setSocioK(2, k, v)} />)}</div></Secao>}
+        </>}
 
         <Secao titulo="Acesso gov.br">
           <p className="text-xs text-gray-400 mb-3">Sua senha do gov.br é guardada com segurança e fica visível apenas para a coordenação do escritório. Não aparece no cadastro.</p>
@@ -163,6 +287,7 @@ export default function FichaPublica({ api }: { api: string }) {
           style={{ background: 'linear-gradient(135deg, #0BBCD4, #0999ae)' }}>
           {saving ? <Loader2 size={18} className="animate-spin" /> : 'Enviar cadastro'}
         </button>
+        </>}
       </div>
     </div>
   )

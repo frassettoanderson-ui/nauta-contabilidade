@@ -7,6 +7,8 @@ export const ONBOARDING_CATEGORIAS: { slug: string; label: string; interesse: st
   { slug: 'deixar-mei',               label: 'Deixar de ser MEI',       interesse: 'Deixar de ser MEI' },
   { slug: 'bpo-financeiro',           label: 'BPO Financeiro',          interesse: 'BPO Financeiro' },
   { slug: 'contabilidade-eleitoral',  label: 'Contabilidade Eleitoral', interesse: 'Contabilidade Eleitoral' },
+  // 11/11/2026 (usuário): clientes da carteira Nauta postos no onboarding para atualizar o cadastro
+  { slug: 'atualizacao',              label: 'ATUALIZAÇÃO',             interesse: 'Atualização' },
 ]
 
 /** Converte o interesse do lead no slug da categoria de onboarding. null se não houver (ex.: "Outro"). */

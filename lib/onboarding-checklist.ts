@@ -55,6 +55,7 @@ const BASE: Record<SetorId, ChecklistItem[]> = {
 const POR_CATEGORIA: Record<string, Partial<Record<SetorId, ChecklistItem[]>>> = {
   'abrir-empresa': BASE,
   'deixar-mei': BASE,
+  'atualizacao': BASE,  // 11/11/2026: carteira Nauta atualizando o cadastro
   'trocar-de-contador': {
     ...BASE,
     gerente: [

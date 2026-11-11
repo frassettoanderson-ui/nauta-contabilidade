@@ -62,6 +62,55 @@ function BuscaEmpresa({ valor, onEscolher }: { valor: { id: string; nome: string
   );
 }
 
+// ─── Empresa já cadastrada (11/11/2026, usuário: "opção pra escolher uma empresa já existente, filtrando por nome,
+// fantasia ou CNPJ — quando uma empresa quiser uma alteração") ─────────────────────────────────────────────
+interface EmpresaExistente { id: string; razaoSocial: string; nomeFantasia: string | null; cnpj: string | null; socioResponsavel?: string | null; ativo?: boolean }
+const fmtCnpj = (c: string | null) => { const d = (c ?? '').replace(/\D/g, ''); return d.length === 14 ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : (c ?? ''); };
+function EscolherEmpresa({ valor, onEscolher }: { valor: EmpresaExistente | null; onEscolher: (e: EmpresaExistente | null) => void }) {
+  const [q, setQ] = useState('');
+  const [res, setRes] = useState<EmpresaExistente[]>([]);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (q.trim().length < 2) { setRes([]); return; }
+    setBusy(true);
+    const t = setTimeout(() => {
+      api.get<{ items?: EmpresaExistente[] } | EmpresaExistente[]>(`/empresas?busca=${encodeURIComponent(q.trim())}&status=todos&limit=15`)
+        .then((r) => setRes(Array.isArray(r) ? r : r.items ?? [])).catch(() => setRes([])).finally(() => setBusy(false));
+    }, 300);
+    return () => clearTimeout(t);
+  }, [q]);
+  if (valor) return (
+    <div className="flex items-start justify-between gap-2 rounded border border-marca-200 bg-marca-50 p-2.5 text-[13px]">
+      <div>
+        <div className="font-semibold text-slate-800">{valor.razaoSocial}</div>
+        <div className="text-[12px] text-slate-500">{[valor.nomeFantasia, fmtCnpj(valor.cnpj), valor.socioResponsavel].filter(Boolean).join(' · ')}</div>
+      </div>
+      <button type="button" onClick={() => onEscolher(null)} className="text-[12px] text-marca-600 hover:underline">trocar</button>
+    </div>
+  );
+  return (
+    <div>
+      <div className="relative">
+        <Search size={14} className="absolute left-2 top-2 text-slate-400" />
+        <input className={`${INP} pl-7`} autoFocus placeholder="Digite o nome, o nome fantasia ou o CNPJ" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
+      {q.trim().length >= 2 && (
+        <div className="mt-1 max-h-56 overflow-y-auto rounded border border-slate-200 bg-white text-[13px] shadow">
+          {busy && res.length === 0 && <div className="px-3 py-2 text-slate-400">Procurando…</div>}
+          {!busy && res.length === 0 && <div className="px-3 py-2 text-slate-400">Nenhuma empresa encontrada.</div>}
+          {res.map((e) => (
+            <button key={e.id} type="button" onClick={() => { onEscolher(e); setQ(''); setRes([]); }}
+              className="block w-full border-b border-slate-100 px-3 py-1.5 text-left last:border-0 hover:bg-marca-50">
+              <div className="font-medium text-slate-800">{e.razaoSocial}{e.ativo === false && <span className="ml-1 text-[11px] text-red-500">(inativa)</span>}</div>
+              <div className="text-[11px] text-slate-500">{[e.nomeFantasia, fmtCnpj(e.cnpj)].filter(Boolean).join(' · ') || '—'}</div>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Novo processo (rapido) ─────────────────────────────────────────────────
 interface DadosCnpj { razaoSocial: string; nomeFantasia: string; cep: string; logradouro: string; numeroEndereco: string; complemento: string; bairro: string; cidade: string; uf: string; telefone: string; email: string; atividade: string }
 export function NovoProcessoModal({ aberto, onFechar, onCriado, frentePadrao }: { aberto: boolean; onFechar: () => void; onCriado: (p: Processo) => void; frentePadrao?: string }) {
@@ -71,8 +120,10 @@ export function NovoProcessoModal({ aberto, onFechar, onCriado, frentePadrao }: 
   const [msgCnpj, setMsgCnpj] = useState('');
   const [f, setF] = useState({ nome: '', carteira: '', servico: '', cpf: '', senhaGov: '', observacao: '' });
   const [busy, setBusy] = useState(false);
+  const [modo, setModo] = useState<'nova' | 'existente'>('nova');
+  const [existente, setExistente] = useState<EmpresaExistente | null>(null);
   useEffect(() => {
-    if (aberto) { setCnpj(''); setDados(null); setMsgCnpj(''); setF({ nome: '', carteira: frentePadrao && frentePadrao !== 'todas' ? frentePadrao : '', servico: '', cpf: '', senhaGov: '', observacao: '' }); }
+    if (aberto) { setModo('nova'); setExistente(null); setCnpj(''); setDados(null); setMsgCnpj(''); setF({ nome: '', carteira: frentePadrao && frentePadrao !== 'todas' ? frentePadrao : '', servico: '', cpf: '', senhaGov: '', observacao: '' }); }
   }, [aberto, frentePadrao]);
   async function buscarCnpj() {
     const d = cnpj.replace(/\D/g, '');
@@ -84,6 +135,7 @@ export function NovoProcessoModal({ aberto, onFechar, onCriado, frentePadrao }: 
     } catch (e) { setDados(null); setMsgCnpj(erroMsg(e)); }
   }
   async function criar() {
+    if (modo === 'existente' && !existente) return toast('erro', 'Escolha a empresa já cadastrada.');
     if (!f.nome.trim()) return toast('erro', 'Informe o nome da empresa.');
     if (!f.servico) return toast('erro', 'Escolha o tipo de processo.');
     if (!f.carteira) return toast('erro', 'Escolha a carteira.');
@@ -93,7 +145,8 @@ export function NovoProcessoModal({ aberto, onFechar, onCriado, frentePadrao }: 
       const p = await socApi.criar({
         nome: f.nome.trim(), carteira: f.carteira, servico: f.servico, cpf: f.cpf || undefined, senhaGov: f.senhaGov || undefined,
         observacao: f.observacao || undefined,
-        dados: { cnpj: d.length === 14 ? d : undefined, ...(dados ? {
+        ...(modo === 'existente' && existente ? { empresaId: existente.id } : {}),
+        dados: modo === 'existente' ? undefined : { cnpj: d.length === 14 ? d : undefined, ...(dados ? {
           nomeFantasia: dados.nomeFantasia, email: dados.email, telefone: dados.telefone, cep: dados.cep, logradouro: dados.logradouro,
           numeroEndereco: dados.numeroEndereco, complemento: dados.complemento, bairro: dados.bairro, cidade: dados.cidade, uf: dados.uf, atividade: dados.atividade,
         } : {}) },
@@ -104,8 +157,19 @@ export function NovoProcessoModal({ aberto, onFechar, onCriado, frentePadrao }: 
   }
   return (
     <Modal aberto={aberto} titulo="Novo processo" onFechar={onFechar} largura="max-w-xl">
-      <p className="-mt-2 mb-4 text-center text-[13px] text-slate-500">Nome da empresa, tipo de processo e carteira — o resto entra depois.</p>
-      <div className="mb-4 rounded border border-slate-200 bg-slate-50 p-3">
+      <p className="-mt-2 mb-3 text-center text-[13px] text-slate-500">Nome da empresa, tipo de processo e carteira — o resto entra depois.</p>
+      <div className="mb-3 grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1 text-[13px] font-medium">
+        {([['nova', 'Empresa nova'], ['existente', 'Empresa já cadastrada']] as const).map(([v, t]) => (
+          <button key={v} type="button" onClick={() => { setModo(v); setExistente(null); if (v === 'existente') { setCnpj(''); setDados(null); setMsgCnpj(''); } setF((x) => ({ ...x, nome: '' })); }}
+            className={`rounded-md py-1.5 ${modo === v ? 'bg-white text-marca-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>{t}</button>
+        ))}
+      </div>
+      {modo === 'existente' && (
+        <div className="mb-4">
+          <EscolherEmpresa valor={existente} onEscolher={(e) => { setExistente(e); setF((x) => ({ ...x, nome: e?.razaoSocial ?? '' })); }} />
+        </div>
+      )}
+      {modo === 'nova' && <div className="mb-4 rounded border border-slate-200 bg-slate-50 p-3">
         <div className="mb-1 text-center text-[12px] font-medium text-slate-600">Importar dados pelo CNPJ (opcional)</div>
         <div className="flex gap-2">
           <input className={INP} placeholder="00.000.000/0000-00" value={cnpj} onChange={(e) => setCnpj(mascaraCnpj(e.target.value))} onKeyDown={(e) => e.key === 'Enter' && buscarCnpj()} />
@@ -121,11 +185,11 @@ export function NovoProcessoModal({ aberto, onFechar, onCriado, frentePadrao }: 
             <div className="col-span-2 text-center text-slate-500">Tudo isso será salvo no cliente ao criar o processo.</div>
           </div>
         )}
-      </div>
+      </div>}
       <div className="grid grid-cols-2 gap-3">
-        <Campo label="Nome da empresa *" className="col-span-2">
+        {modo === 'nova' && <Campo label="Nome da empresa *" className="col-span-2">
           <input className={INP} value={f.nome} autoFocus onChange={(e) => setF({ ...f, nome: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && criar()} />
-        </Campo>
+        </Campo>}
         <Campo label="Carteira *">
           <select className={INP} value={f.carteira} onChange={(e) => setF({ ...f, carteira: e.target.value })}>
             <option value="">— escolher —</option>{FRENTES.map((x) => <option key={x.v} value={x.v}>{x.t}</option>)}

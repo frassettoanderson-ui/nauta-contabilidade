@@ -236,7 +236,12 @@ export default function OnboardingPage() {
                 return (
                   <tr key={c.id} style={{ borderBottom: '1px solid var(--sys-surface-4)' }}>
                     <td className="px-4 py-2.5">
-                      <p className="text-white font-semibold leading-tight">{c.emp_nome || c.nome}</p>
+                      {/* 12/11/2026 (usuário): nome da empresa na lista abre o cadastro (mesmo do botão "Cadastro (Obrigô)") */}
+                      <button type="button" onClick={() => abrirCadastro(c)} title="Abrir o cadastro"
+                        className="text-left text-white font-semibold leading-tight hover:text-[color:var(--sys-accent)] hover:underline inline-flex items-center gap-1.5">
+                        {c.emp_nome || c.nome}
+                        {abrindo === c.id && <Loader2 size={12} className="animate-spin" />}
+                      </button>
                       {c.emp_nome && <p className="text-[11px] text-gray-500 leading-tight">{c.nome}</p>}
                     </td>
                     <td className="px-4 py-2.5 font-mono text-xs text-gray-400 whitespace-nowrap">{c.emp_cnpj || '—'}</td>

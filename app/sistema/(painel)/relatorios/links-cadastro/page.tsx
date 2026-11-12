@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { Loader2, Search, Link2, Plus, Copy, Check, Eye, Trash2, X } from 'lucide-react'
+import LinkAvulsoModal from '@/components/sistema/LinkAvulsoModal'
 import { CLI_FIELDS, EMP_FIELDS, SOCIO_FIELDS, type Field } from '@/lib/cadastro'
 
 type Row = Record<string, unknown>
@@ -104,6 +105,7 @@ export default function LinksCadastroPage() {
                     <td className="px-3 py-3">
                       <p className="font-semibold text-white">{s(r.destinatario)}</p>
                       {!!r.observacao && <p className="text-[11px] text-gray-500 mt-0.5">{s(r.observacao)}</p>}
+                      {!!r.onboarding && <p className="text-[11px] font-bold mt-0.5" style={{ color: '#F47920' }}>{r.lead_id ? 'No Onboarding' : 'Vai para o Onboarding'}{r.necessidade ? ` · ${s(r.necessidade)}` : ''}</p>}
                     </td>
                     <td className="px-3 py-3 text-gray-300">{s(r.emp_nome) || s(r.cli_nome) || '—'}</td>
                     <td className="px-3 py-3 text-gray-400 whitespace-nowrap">{dataHora(r.criado_em)}{r.criado_por ? <p className="text-[11px] text-gray-500">por {s(r.criado_por)}</p> : null}</td>
@@ -133,75 +135,8 @@ export default function LinksCadastroPage() {
         </div>
       )}
 
-      {novo && <NovoLinkModal onClose={() => setNovo(false)} onCriado={load} />}
+      {novo && <LinkAvulsoModal onClose={() => setNovo(false)} onCriado={load} />}
       {ver && <DadosModal id={ver} onClose={() => setVer(null)} />}
-    </div>
-  )
-}
-
-function NovoLinkModal({ onClose, onCriado }: { onClose: () => void; onCriado: () => void }) {
-  const [destinatario, setDestinatario] = useState('')
-  const [obs, setObs] = useState('')
-  const [salvando, setSalvando] = useState(false)
-  const [url, setUrl] = useState('')
-  const [copiado, setCopiado] = useState(false)
-
-  async function gerar() {
-    if (!destinatario.trim()) { alert('Informe para quem é o link.'); return }
-    setSalvando(true)
-    try {
-      const r = await fetch('/api/cadastro-links', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ destinatario, observacao: obs }) })
-      const d = await r.json()
-      if (!r.ok) throw new Error(d.error || 'erro')
-      setUrl(d.url); onCriado()
-    } catch (e) { alert('Gerar link: ' + (e as Error).message) }
-    finally { setSalvando(false) }
-  }
-  async function copiar() {
-    try { await navigator.clipboard.writeText(url); setCopiado(true); setTimeout(() => setCopiado(false), 1500) } catch { prompt('Copie o link:', url) }
-  }
-  const campo = { background: 'var(--sys-surface-3)', border: '1px solid var(--sys-border-2)' }
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/60" onClick={onClose} />
-      <div className="relative w-full max-w-md rounded-2xl p-6 text-center" style={{ background: 'var(--sys-modal)', border: '1px solid var(--sys-border-2)' }}>
-        <button onClick={onClose} className="absolute top-4 right-4 text-gray-500 hover:text-white"><X size={20} /></button>
-        <h2 className="text-lg font-black text-white">Gerar link de cadastro</h2>
-        <p className="text-sm text-gray-500 mt-1">Mesma ficha do cliente novo. Os dados ficam só aqui no relatório.</p>
-        {!url ? (
-          <>
-            <div className="text-left mt-5 space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-gray-400 mb-1.5">Para quem é o link</label>
-                <input value={destinatario} onChange={e => setDestinatario(e.target.value)} autoFocus placeholder="Nome da pessoa ou empresa"
-                  className="w-full h-11 px-3 rounded-xl text-sm text-white placeholder-gray-600 outline-none" style={campo} />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-gray-400 mb-1.5">Observação (opcional)</label>
-                <input value={obs} onChange={e => setObs(e.target.value)} placeholder="Ex.: indicação do João"
-                  className="w-full h-11 px-3 rounded-xl text-sm text-white placeholder-gray-600 outline-none" style={campo} />
-              </div>
-            </div>
-            <div className="flex justify-center gap-2 mt-6">
-              <button onClick={onClose} className="h-10 px-5 rounded-xl text-sm font-bold" style={{ background: '#ffb752', color: '#fff' }}>Cancelar</button>
-              <button onClick={gerar} disabled={salvando} className="h-10 px-5 rounded-xl text-sm font-bold inline-flex items-center gap-2 disabled:opacity-50" style={{ background: '#F47920', color: '#fff' }}>
-                {salvando ? <Loader2 size={15} className="animate-spin" /> : <Link2 size={15} />} Gerar link
-              </button>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="mt-5 rounded-xl p-3 text-sm text-white break-all" style={campo}>{url}</div>
-            <div className="flex justify-center gap-2 mt-5">
-              <button onClick={copiar} className="h-10 px-5 rounded-xl text-sm font-bold inline-flex items-center gap-2" style={{ background: '#69a8d9', color: '#fff' }}>
-                {copiado ? <Check size={15} /> : <Copy size={15} />} {copiado ? 'Copiado' : 'Copiar link'}
-              </button>
-              <button onClick={onClose} className="h-10 px-5 rounded-xl text-sm font-bold" style={{ background: '#F47920', color: '#fff' }}>Fechar</button>
-            </div>
-          </>
-        )}
-      </div>
     </div>
   )
 }

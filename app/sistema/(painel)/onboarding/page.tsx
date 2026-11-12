@@ -10,6 +10,7 @@ import { ONBOARDING_CATEGORIAS } from '@/lib/onboarding'
 import { useRealtime } from '@/components/sistema/useRealtime'
 import AnotacoesModal from '@/components/sistema/AnotacoesModal'
 import LeadModal from '@/components/sistema/LeadModal'
+import LinkAvulsoModal from '@/components/sistema/LinkAvulsoModal'
 
 const catLabel = (slug: string | null) =>
   ONBOARDING_CATEGORIAS.find(c => c.slug === slug)?.label ?? '—'
@@ -24,6 +25,7 @@ export default function OnboardingPage() {
 
   const [board, setBoard] = useState<OnboardingCliente[] | null>(null)
   const [busca, setBusca] = useState('') // filtro por nome/CNPJ
+  const [linkAvulso, setLinkAvulso] = useState(false) // 12/11: link de cadastro avulso (sem comercial)
   const [busy, setBusy] = useState<string | null>(null)
   const [editId, setEditId] = useState<string | null>(null)
   const [concluindo, setConcluindo] = useState<OnboardingCliente | null>(null)
@@ -165,6 +167,7 @@ export default function OnboardingPage() {
 
   return (
     <div className="p-6 lg:p-8">
+      {linkAvulso && <LinkAvulsoModal onClose={() => setLinkAvulso(false)} />}
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-black text-white mb-1 flex items-center gap-2" style={{ letterSpacing: '-0.02em' }}>
@@ -186,6 +189,10 @@ export default function OnboardingPage() {
             <option value="mais">Mais processos finalizados</option>
             <option value="menos">Menos processos finalizados</option>
           </select>
+          <button onClick={() => setLinkAvulso(true)} title="Link para o cliente preencher o cadastro — ao enviar, o quadro aparece aqui (sem passar pelo comercial)"
+            className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-bold text-white mr-1.5" style={{ background: '#F47920' }}>
+            <Link2 size={15} /> Link de cadastro avulso
+          </button>
           <button onClick={() => setVista('kanban')} className={vista === 'kanban' ? BTN_ON : BTN_OFF} title="Ver em Kanban">
             <LayoutGrid size={15} /> Kanban
           </button>

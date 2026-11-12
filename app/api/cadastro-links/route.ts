@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json(links.map(l => ({ ...l, url: `${base}/cadastro/avulso/${l.token}` })))
 }
 
-// POST { destinatario, observacao? } → novo link avulso
+// POST { destinatario, observacao?, onboarding?, necessidade? } → novo link avulso
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions)
   if (!session) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
@@ -30,6 +30,7 @@ export async function POST(req: NextRequest) {
   const destinatario = String(body.destinatario ?? '').trim()
   if (!destinatario) return NextResponse.json({ error: 'Informe para quem é o link' }, { status: 400 })
   const obs = String(body.observacao ?? '').trim() || null
-  const l = await criarLink(await empresaAtivaId(), destinatario, obs, session.user?.name ?? session.user?.email ?? null)
+  const necessidade = String(body.necessidade ?? '').trim() || null
+  const l = await criarLink(await empresaAtivaId(), destinatario, obs, session.user?.name ?? session.user?.email ?? null, body.onboarding === true, necessidade)
   return NextResponse.json({ ...l, url: `${baseUrl(req)}/cadastro/avulso/${l.token}` })
 }

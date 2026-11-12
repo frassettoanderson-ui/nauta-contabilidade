@@ -3,7 +3,7 @@ import { abrirPorToken, salvarPorToken } from '@/lib/cadastro-links'
 
 export const dynamic = 'force-dynamic'
 
-// Público (sem login) — ficha preenchida pelo link avulso; só guarda os dados no link
+// Público (sem login) — ficha preenchida pelo link avulso; guarda os dados no link e, se o link for "com onboarding", cria o quadro no Onboarding
 
 export async function GET(_req: NextRequest, { params }: { params: { token: string } }) {
   const dados = await abrirPorToken(params.token)
@@ -21,6 +21,7 @@ export async function POST(req: NextRequest, { params }: { params: { token: stri
     if (k.startsWith('cli_') || k.startsWith('emp_')) dados[k] = v
   }
   if (Array.isArray(body.socios)) dados.socios = (body.socios as unknown[]).slice(0, 3)
+  if (typeof body.necessidade === 'string' && body.necessidade.trim()) dados.necessidade = body.necessidade.trim()
   const ok = await salvarPorToken(params.token, dados, senhaGov)
   if (!ok) return NextResponse.json({ error: 'Link inválido' }, { status: 404 })
   return NextResponse.json({ ok: true })

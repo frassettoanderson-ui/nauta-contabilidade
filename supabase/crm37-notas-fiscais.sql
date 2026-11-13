@@ -33,3 +33,6 @@ CREATE TABLE IF NOT EXISTS financeiro_notas (
   atualizado_em     timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS financeiro_notas_lead ON financeiro_notas (lead_id);
+
+-- 13/11/2026 (usuário): "preciso que me mostre uma prévia da nota, nesse primeiro momento" — pagamento vira PRÉVIA; só emite com o ok
+ALTER TABLE nfse_config ADD COLUMN IF NOT EXISTS aprovar boolean NOT NULL DEFAULT true;

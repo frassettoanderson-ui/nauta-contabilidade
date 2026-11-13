@@ -1,17 +1,25 @@
 // Acessórias › Administrativo › Notas fiscais (13/11/2026, usuário): "uma ferramenta no Obrigô que entenda quando o cliente pagou,
 // pela ferramenta de faturamento e cobranças, e emita a nota fiscal de serviço" — só clientes da ATUAN, automático.
 // Quem emite é o Asaas (módulo de Notas Fiscais da conta); a ligação com a prefeitura é configurada no painel do Asaas.
-import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, ExternalLink, FileText, Loader2, RefreshCw, Search } from 'lucide-react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { CheckCircle2, Eye, ExternalLink, FileText, Loader2, RefreshCw, Search, X } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useToast } from '../../components/ui';
 import { erroMsg } from '../societario/modais';
 
-interface Config { ativo: boolean; inicio: string | null; servico_id: string | null; servico_codigo: string | null; servico_nome: string | null; iss: number | null; descricao: string; observacoes: string | null; atualizado_por: string | null }
-interface Nota { asaas_payment_id: string; cliente: string | null; competencia: string | null; valor: string | number | null; status: string; numero: string | null; pdf_url: string | null; erro: string | null; origem: string | null; criado_em: string }
-interface SemNota { asaas_payment_id: string; cliente: string | null; competencia: string | null; valor: string | number | null; pago_em: string | null }
+interface Config { ativo: boolean; aprovar: boolean; inicio: string | null; servico_id: string | null; servico_codigo: string | null; servico_nome: string | null; iss: number | null; descricao: string; observacoes: string | null; atualizado_por: string | null }
+interface Nota { asaas_payment_id: string; cliente: string | null; empresaId?: string | null; competencia: string | null; valor: string | number | null; status: string; numero: string | null; pdf_url: string | null; erro: string | null; origem: string | null; criado_em: string }
+interface SemNota { asaas_payment_id: string; cliente: string | null; empresaId?: string | null; competencia: string | null; valor: string | number | null; pago_em: string | null }
 interface Dados { config: Config; notas: Nota[]; semNota: SemNota[]; podeConfigurar: boolean }
 interface Situacao { configurado: boolean; detalhes: Record<string, unknown>; erro?: string }
+interface Previa {
+  prestador: { nome: string; cnpj: string; municipio: string };
+  tomador: { nome: string; doc: string; email: string | null; endereco: string | null; bairro: string | null; cep: string | null; cidade: string | null };
+  servico: { codigo: string | null; nome: string | null; descricao: string };
+  competencia: string | null; valor: number; iss: { aliquota: number | null; valor: number | null; retido: boolean };
+  retencoes: string; liquido: number; avisos: string[];
+}
 interface Servico { id: string; description: string; issTax?: number }
 
 const BADGE = 'inline-block rounded px-2 py-0.5 text-[11px] font-semibold';
@@ -20,11 +28,15 @@ const STATUS: Record<string, [string, string]> = {
   SCHEDULED: ['Agendada', 'bg-sky-100 text-sky-700'],
   SYNCHRONIZED: ['Na prefeitura', 'bg-sky-100 text-sky-700'],
   PENDENTE: ['Enviando', 'bg-sky-100 text-sky-700'],
+  PREVIA: ['Prévia — conferir', 'bg-amber-100 text-amber-700'],
+  DESCARTADA: ['Não emitida', 'bg-slate-200 text-slate-600'],
   PROCESSING_CANCELLATION: ['Cancelando', 'bg-amber-100 text-amber-700'],
   CANCELED: ['Cancelada', 'bg-slate-200 text-slate-600'],
   ERROR: ['Erro', 'bg-red-100 text-red-700'],
   AGUARDANDO_CONFIG: ['Falta configurar', 'bg-amber-100 text-amber-700'],
 };
+const docFmt = (d: string) => d.length === 14 ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5')
+  : d.length === 11 ? d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4') : d || '—';
 const real = (v: unknown) => (v == null || v === '' ? '—' : Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
 const data = (v: string | null) => (v ? new Date(v).toLocaleDateString('pt-BR') : '—');
 const mesRef = (comp: string | null) => {
@@ -42,6 +54,8 @@ export default function NotasFiscais() {
   const [busca, setBusca] = useState('contabil');
   const [servicos, setServicos] = useState<Servico[] | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
+  const [prev, setPrev] = useState<{ id: string; dados: Previa } | null>(null);
+  const navigate = useNavigate();
 
   const carregar = useCallback(async () => {
     try { const r = await api.get<Dados>('/atuan/nfse'); setD(r); setCfg(r.config); setErro(null); }
@@ -71,7 +85,8 @@ export default function NotasFiscais() {
     } catch (e) { toast('erro', erroMsg(e)); } finally { setOcupado(null); }
   }
   async function emitir(paymentId: string, cliente: string | null) {
-    if (!confirm(`Emitir agora a nota fiscal do pagamento de ${cliente || 'cliente'}?`)) return;
+    if (!confirm(`Emitir agora a nota fiscal de ${cliente || 'cliente'}?\n\nDepois de emitida, só dá para cancelar.`)) return;
+    setPrev(null);
     setOcupado(paymentId);
     try {
       const r = await api.post<{ status?: string; erro?: string; jaExistia?: boolean }>('/atuan/nfse/acao', { acao: 'emitir', paymentId });
@@ -79,6 +94,20 @@ export default function NotasFiscais() {
       carregar();
     } catch (e) { toast('erro', erroMsg(e)); } finally { setOcupado(null); }
   }
+
+  async function verPrevia(paymentId: string) {
+    setOcupado(paymentId);
+    try { setPrev({ id: paymentId, dados: await api.post<Previa>('/atuan/nfse/acao', { acao: 'previa', paymentId }) }); }
+    catch (e) { toast('erro', erroMsg(e)); } finally { setOcupado(null); }
+  }
+  async function naoEmitir(paymentId: string) {
+    if (!confirm('Não emitir esta nota?')) return;
+    try { await api.post('/atuan/nfse/acao', { acao: 'descartar', paymentId }); setPrev(null); carregar(); }
+    catch (e) { toast('erro', erroMsg(e)); }
+  }
+  const Cliente = ({ nome, empresaId }: { nome: string | null; empresaId?: string | null }) => empresaId
+    ? <button onClick={() => navigate(`/empresas/${empresaId}`)} title="Abrir o cadastro para corrigir" className="text-left font-medium text-marca-600 hover:underline">{nome || '—'}</button>
+    : <span>{nome || '—'}</span>;
 
   const pode = !!d?.podeConfigurar;
   const campo = 'w-full rounded border border-slate-300 px-2 py-1.5 text-[13px] disabled:bg-slate-50';
@@ -95,6 +124,7 @@ export default function NotasFiscais() {
         <div className="mt-2 flex flex-wrap gap-2">
           {erro ? <span className={`${BADGE} bg-red-100 text-red-700`}>{erro}</span>
             : !d ? <span className="text-slate-400">Carregando…</span>
+            : d.config.ativo && d.config.aprovar ? <span className={`${BADGE} bg-amber-100 text-amber-700`}>Pagamento recebido vira PRÉVIA — a nota só sai quando você clicar em Emitir</span>
             : d.config.ativo ? <span className={`${BADGE} bg-emerald-100 text-emerald-700`}>Emissão automática LIGADA desde {data(d.config.inicio)}</span>
             : <span className={`${BADGE} bg-amber-100 text-amber-700`}>Emissão automática desligada</span>}
           {sit && (sit.erro ? <span className={`${BADGE} bg-red-100 text-red-700`}>Asaas: {sit.erro}</span>
@@ -167,14 +197,14 @@ export default function NotasFiscais() {
                 const [rot, cor] = STATUS[n.status] ?? [n.status, 'bg-slate-100 text-slate-600'];
                 return (
                   <tr key={n.asaas_payment_id} className="border-t border-slate-100 align-top">
-                    <td className="py-1.5">{n.cliente || '—'}{n.erro && <div className="text-[12px] text-red-600">{n.erro}</div>}</td>
+                    <td className="py-1.5"><Cliente nome={n.cliente} empresaId={n.empresaId} />{n.erro && <div className="text-[12px] text-red-600">{n.erro}</div>}</td>
                     <td>{mesRef(n.competencia)}</td><td>{real(n.valor)}</td>
                     <td><span className={`${BADGE} ${cor}`}>{rot}</span></td><td>{n.numero || '—'}</td>
                     <td className="text-right">
                       {n.pdf_url && <a href={n.pdf_url} target="_blank" rel="noreferrer" className="mr-2 inline-flex items-center gap-1 text-sky-700 hover:underline"><FileText size={13} /> PDF <ExternalLink size={11} /></a>}
-                      {['ERROR', 'AGUARDANDO_CONFIG', 'CANCELED'].includes(n.status) && (
-                        <button onClick={() => emitir(n.asaas_payment_id, n.cliente)} disabled={!!ocupado} className="rounded border border-slate-300 px-2 py-0.5 text-slate-600 hover:bg-slate-50">
-                          {ocupado === n.asaas_payment_id ? <Loader2 size={12} className="animate-spin" /> : 'Tentar de novo'}
+                      {['PREVIA', 'ERROR', 'AGUARDANDO_CONFIG', 'CANCELED', 'DESCARTADA'].includes(n.status) && (
+                        <button onClick={() => verPrevia(n.asaas_payment_id)} disabled={!!ocupado} className="inline-flex items-center gap-1 rounded bg-marca-600 px-2 py-0.5 font-medium text-white hover:opacity-90">
+                          {ocupado === n.asaas_payment_id ? <Loader2 size={12} className="animate-spin" /> : <><Eye size={12} /> Ver prévia</>}
                         </button>
                       )}
                     </td>
@@ -195,10 +225,10 @@ export default function NotasFiscais() {
             <tbody>
               {d.semNota.map((p) => (
                 <tr key={p.asaas_payment_id} className="border-t border-slate-100">
-                  <td className="py-1.5">{p.cliente || '—'}</td><td>{mesRef(p.competencia)}</td><td>{real(p.valor)}</td><td>{data(p.pago_em)}</td>
+                  <td className="py-1.5"><Cliente nome={p.cliente} empresaId={p.empresaId} /></td><td>{mesRef(p.competencia)}</td><td>{real(p.valor)}</td><td>{data(p.pago_em)}</td>
                   <td className="text-right">
-                    <button onClick={() => emitir(p.asaas_payment_id, p.cliente)} disabled={!!ocupado} className="rounded border border-slate-300 px-2 py-0.5 text-slate-600 hover:bg-slate-50">
-                      {ocupado === p.asaas_payment_id ? <Loader2 size={12} className="animate-spin" /> : 'Emitir nota'}
+                    <button onClick={() => verPrevia(p.asaas_payment_id)} disabled={!!ocupado} className="inline-flex items-center gap-1 rounded border border-slate-300 px-2 py-0.5 text-slate-600 hover:bg-slate-50">
+                      {ocupado === p.asaas_payment_id ? <Loader2 size={12} className="animate-spin" /> : <><Eye size={12} /> Ver prévia</>}
                     </button>
                   </td>
                 </tr>
@@ -207,6 +237,35 @@ export default function NotasFiscais() {
           </table>
         )}
       </div>
+      {prev && (() => {
+        const v = prev.dados; const nota = d?.notas.find((n) => n.asaas_payment_id === prev.id);
+        const linha = (k: string, val: ReactNode) => <div className="flex justify-between gap-3 border-b border-slate-100 py-1"><span className="text-slate-500">{k}</span><span className="text-right font-medium text-slate-800">{val}</span></div>;
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setPrev(null)}>
+            <div className="max-h-[90vh] w-full max-w-xl overflow-auto rounded-lg bg-white p-5 text-[13px]" onClick={(e) => e.stopPropagation()}>
+              <div className="mb-3 flex items-center justify-between"><h2 className="text-base font-semibold text-slate-800">Prévia da nota fiscal de serviço</h2><button onClick={() => setPrev(null)}><X size={18} /></button></div>
+              {v.avisos.length > 0 && <div className="mb-3 rounded border border-amber-300 bg-amber-50 p-2 text-amber-800">{v.avisos.map((a) => <div key={a}>⚠️ {a}</div>)}</div>}
+              <h3 className="mt-1 font-semibold text-slate-600">Prestador</h3>
+              {linha('Nome', v.prestador.nome)}{linha('CNPJ', v.prestador.cnpj)}{linha('Município', v.prestador.municipio)}
+              <h3 className="mt-3 font-semibold text-slate-600">Tomador (cliente) {nota?.empresaId && <button onClick={() => navigate(`/empresas/${nota.empresaId}`)} className="ml-2 text-[12px] font-normal text-marca-600 hover:underline">corrigir no cadastro</button>}</h3>
+              {linha('Nome', v.tomador.nome || '—')}{linha('CNPJ/CPF', docFmt(v.tomador.doc))}{linha('E-mail', v.tomador.email || '—')}
+              {linha('Endereço', [v.tomador.endereco, v.tomador.bairro].filter(Boolean).join(' — ') || '—')}{linha('CEP / Cidade', `${v.tomador.cep || '—'} · ${v.tomador.cidade || '—'}`)}
+              <h3 className="mt-3 font-semibold text-slate-600">Serviço</h3>
+              {linha('Código', `${v.servico.codigo || '—'} — ${v.servico.nome || ''}`)}{linha('Descrição', v.servico.descricao)}{linha('Serviços de', v.competencia || '—')}
+              <h3 className="mt-3 font-semibold text-slate-600">Valores</h3>
+              {linha('Valor do serviço', real(v.valor))}
+              {linha(`ISS (${v.iss.aliquota ?? '—'}%) — não retido`, real(v.iss.valor))}
+              {linha('Retenções', v.retencoes)}
+              {linha('Valor líquido', real(v.liquido))}
+              <div className="mt-4 flex justify-end gap-2">
+                <button onClick={() => naoEmitir(prev.id)} className="rounded border border-slate-300 px-3 py-1.5 text-slate-600 hover:bg-slate-50">Não emitir</button>
+                <button onClick={() => emitir(prev.id, v.tomador.nome)} disabled={!!ocupado || v.avisos.length > 0} title={v.avisos.length ? 'Corrija os avisos antes' : ''}
+                  className="flex items-center gap-1.5 rounded bg-status-ok px-3 py-1.5 font-medium text-white disabled:opacity-50"><CheckCircle2 size={14} /> Emitir nota</button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

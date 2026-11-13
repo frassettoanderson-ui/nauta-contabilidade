@@ -10,12 +10,15 @@ import { referenciaDe } from './referencia'
 // Só pagamentos a partir do momento em que a emissão automática foi ligada (nfse_config.inicio).
 
 export interface NfseConfig {
-  ativo: boolean; inicio: string | null; servico_id: string | null; servico_codigo: string | null; servico_nome: string | null
+  ativo: boolean; aprovar: boolean; inicio: string | null; servico_id: string | null; servico_codigo: string | null; servico_nome: string | null
   iss: number | null; descricao: string; observacoes: string | null; atualizado_em: string; atualizado_por: string | null
 }
 
 const PAGO = ['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH']
-const FINAL = ['AUTHORIZED', 'CANCELED', 'ERROR', 'AGUARDANDO_CONFIG']
+const FINAL = ['AUTHORIZED', 'CANCELED', 'ERROR', 'AGUARDANDO_CONFIG', 'PREVIA', 'DESCARTADA']
+// 13/11/2026 (usuário): "não deve ter nenhuma retenção de imposto na nota" — ISS não retido e federais zerados, sempre
+const SEM_RETENCAO = { retainIss: false, cofins: 0, csll: 0, inss: 0, ir: 0, pis: 0 }
+const PRESTADOR = { nome: 'ATUAN CONTABILIDADE DIGITAL LTDA', cnpj: '68.561.252/0001-23', municipio: 'Imbituba/SC' }
 
 export async function lerConfig(): Promise<NfseConfig> {
   const r = await pool.query(`SELECT * FROM nfse_config WHERE id = 1`)
@@ -35,10 +38,10 @@ export async function salvarConfig(dados: Partial<NfseConfig>, quem: string) {
   }
   await pool.query(
     `UPDATE nfse_config SET ativo = $1, inicio = $2, servico_id = $3, servico_codigo = $4, servico_nome = $5, iss = $6,
-       descricao = $7, observacoes = $8, atualizado_em = now(), atualizado_por = $9 WHERE id = 1`,
+       descricao = $7, observacoes = $8, atualizado_em = now(), atualizado_por = $9, aprovar = $10 WHERE id = 1`,
     [ativo, inicio, dados.servico_id ?? atual.servico_id, dados.servico_codigo ?? atual.servico_codigo,
       dados.servico_nome ?? atual.servico_nome, dados.iss ?? atual.iss, (dados.descricao ?? atual.descricao) || atual.descricao,
-      dados.observacoes ?? atual.observacoes, quem]
+      dados.observacoes ?? atual.observacoes, quem, dados.aprovar ?? atual.aprovar ?? true]
   )
   return lerConfig()
 }
@@ -86,7 +89,7 @@ export async function emitirNota(paymentId: string, origem: 'automatica' | 'manu
   if (p.contabilidade !== 'atuan') throw new Error('Só clientes da Atuan têm nota emitida por aqui.')
   if (!PAGO.includes(p.status)) throw new Error('Esse pagamento ainda não foi recebido.')
   const ja = (await pool.query(`SELECT status FROM financeiro_notas WHERE asaas_payment_id = $1`, [paymentId])).rows[0]
-  if (ja && !['ERROR', 'AGUARDANDO_CONFIG', 'CANCELED'].includes(ja.status)) return { jaExistia: true, status: ja.status }
+  if (ja && !['ERROR', 'AGUARDANDO_CONFIG', 'CANCELED', 'PREVIA', 'DESCARTADA'].includes(ja.status)) return { jaExistia: true, status: ja.status }
 
   await pool.query(
     `INSERT INTO financeiro_notas (asaas_payment_id, lead_id, competencia, valor, status, origem, tentativas)
@@ -103,6 +106,7 @@ export async function emitirNota(paymentId: string, origem: 'automatica' | 'manu
   const descricao = (cfg.descricao || 'Honorários contábeis referentes a {competencia}.').replace('{competencia}', ref?.extenso ?? '')
   const hoje = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10) // data de Brasília
   try {
+    await atualizarTomador(p.lead_id)  // o que foi corrigido no cadastro vai para a nota
     const inv = await asaasApi<Invoice>('/invoices', {
       method: 'POST',
       body: JSON.stringify({
@@ -110,7 +114,7 @@ export async function emitirNota(paymentId: string, origem: 'automatica' | 'manu
         deductions: 0, effectiveDate: hoje, updatePayment: false,
         ...(cfg.servico_id ? { municipalServiceId: cfg.servico_id } : { municipalServiceCode: cfg.servico_codigo }),
         municipalServiceName: cfg.servico_nome || descricao,
-        taxes: { retainIss: false, iss: Number(cfg.iss), cofins: 0, csll: 0, inss: 0, ir: 0, pis: 0 },
+        taxes: { ...SEM_RETENCAO, iss: Number(cfg.iss) },
       }),
     })
     await gravarInvoice(paymentId, inv)
@@ -132,6 +136,7 @@ export async function notaAutomatica(paymentId: string) {
         WHERE f.asaas_payment_id = $1 AND l.contabilidade = 'atuan' AND f.status = ANY($2)
           AND coalesce(f.pago_em, f.atualizado_em) >= $3::timestamptz - interval '1 day'`, [paymentId, PAGO, cfg.inicio])
     if (!r.rows[0]) return
+    if (cfg.aprovar) { await criarPrevia(paymentId); return }
     await emitirNota(paymentId, 'automatica')
   } catch (e) { console.error('[nfse] automática', paymentId, (e as Error).message) }
 }
@@ -145,7 +150,7 @@ export async function rodada() {
         LEFT JOIN financeiro_notas n ON n.asaas_payment_id = f.asaas_payment_id
         WHERE l.contabilidade = 'atuan' AND f.status = ANY($1) AND f.pago_em >= ($2::timestamptz)::date AND n.id IS NULL
         LIMIT 20`, [PAGO, cfg.inicio])
-    for (const x of faltam.rows) await emitirNota(x.asaas_payment_id, 'automatica').catch(() => null)
+    for (const x of faltam.rows) await (cfg.aprovar ? criarPrevia(x.asaas_payment_id) : emitirNota(x.asaas_payment_id, 'automatica')).catch(() => null)
   }
   const andamento = await pool.query(
     `SELECT asaas_payment_id, asaas_invoice_id FROM financeiro_notas WHERE asaas_invoice_id IS NOT NULL AND NOT (status = ANY($1)) LIMIT 30`, [FINAL])
@@ -164,12 +169,94 @@ export async function atualizarPorWebhook(inv: Invoice & { payment?: string }) {
 
 export async function listar() {
   const notas = await pool.query(
-    `SELECT n.*, l.nome AS cliente FROM financeiro_notas n LEFT JOIN leads l ON l.id = n.lead_id ORDER BY n.criado_em DESC LIMIT 300`)
+    `SELECT n.*, coalesce(c.emp_nome, l.nome) AS cliente, c.id AS cliente_id FROM financeiro_notas n LEFT JOIN leads l ON l.id = n.lead_id
+       LEFT JOIN clientes c ON c.lead_id = l.id ORDER BY n.criado_em DESC LIMIT 300`)
   const semNota = await pool.query(
-    `SELECT f.asaas_payment_id, f.valor, f.competencia, f.pago_em, f.status, l.nome AS cliente
-       FROM financeiro_cobrancas f JOIN leads l ON l.id = f.lead_id
+    `SELECT f.asaas_payment_id, f.valor, f.competencia, f.pago_em, f.status, coalesce(c.emp_nome, l.nome) AS cliente, c.id AS cliente_id
+       FROM financeiro_cobrancas f JOIN leads l ON l.id = f.lead_id LEFT JOIN clientes c ON c.lead_id = l.id
        LEFT JOIN financeiro_notas n ON n.asaas_payment_id = f.asaas_payment_id
       WHERE l.contabilidade = 'atuan' AND f.status = ANY($1) AND n.id IS NULL
       ORDER BY f.pago_em DESC NULLS LAST LIMIT 100`, [PAGO])
   return { notas: notas.rows, semNota: semNota.rows }
+}
+
+// ─── Prévia (13/11/2026, usuário: "me mostre uma prévia da nota, nesse primeiro momento, pra eu ver se está certo") ───
+interface Tomador { nome: string; doc: string; email: string | null; endereco: string | null; bairro: string | null; cep: string | null; cidade: string | null }
+async function tomadorDoLead(leadId: string): Promise<Tomador & { customerId: string | null }> {
+  const r = await pool.query(
+    `SELECT l.nome, l.email, l.asaas_customer_id, c.emp_nome, c.emp_cnpj, c.cli_cpf, c.cli_nome_completo, c.emp_email, c.emp_endereco,
+            c.emp_bairro, c.emp_cep, c.emp_cidade_estado, c.cli_endereco, c.cli_bairro, c.cli_cep, c.cli_cidade_estado
+       FROM leads l LEFT JOIN clientes c ON c.lead_id = l.id WHERE l.id = $1 LIMIT 1`, [leadId])
+  const x = r.rows[0] || {}
+  const pj = String(x.emp_cnpj || '').replace(/\D/g, '').length === 14
+  return {
+    customerId: x.asaas_customer_id || null,
+    nome: (pj ? x.emp_nome : x.cli_nome_completo || x.emp_nome) || x.nome || '',
+    doc: String((pj ? x.emp_cnpj : x.cli_cpf) || x.emp_cnpj || '').replace(/\D/g, ''),
+    email: x.emp_email || x.email || null,
+    endereco: (pj ? x.emp_endereco : x.cli_endereco || x.emp_endereco) || null,
+    bairro: (pj ? x.emp_bairro : x.cli_bairro || x.emp_bairro) || null,
+    cep: String((pj ? x.emp_cep : x.cli_cep || x.emp_cep) || '').replace(/\D/g, '') || null,
+    cidade: (pj ? x.emp_cidade_estado : x.cli_cidade_estado || x.emp_cidade_estado) || null,
+  }
+}
+
+// Leva os dados atuais do cadastro (o que foi corrigido na ficha) para o cliente do Asaas, que é o tomador da nota
+async function atualizarTomador(leadId: string) {
+  const t = await tomadorDoLead(leadId)
+  if (!t.customerId) return
+  const m = /^(.*?)[,\s]+(\d+[A-Za-z]?|s\/?n)\b(.*)$/i.exec(t.endereco || '')
+  await asaasApi(`/customers/${t.customerId}`, {
+    method: 'PUT',
+    body: JSON.stringify({
+      name: t.nome || undefined, cpfCnpj: t.doc || undefined, email: t.email || undefined,
+      address: (m ? m[1] : t.endereco) || undefined, addressNumber: m ? m[2] : undefined,
+      complement: m && m[3] ? m[3].replace(/^[\s,-]+/, '') || undefined : undefined,
+      province: t.bairro || undefined, postalCode: t.cep || undefined, notificationDisabled: true,
+    }),
+  })
+}
+
+export async function previa(paymentId: string) {
+  const cfg = await lerConfig()
+  const r = await pool.query(
+    `SELECT f.asaas_payment_id, f.lead_id, f.competencia, f.valor, f.pago_em, f.status FROM financeiro_cobrancas f WHERE f.asaas_payment_id = $1`, [paymentId])
+  const p = r.rows[0]
+  if (!p) throw new Error('Pagamento não encontrado.')
+  const t = await tomadorDoLead(p.lead_id)
+  const ref = referenciaDe(p.competencia ? new Date(p.competencia).toISOString().slice(0, 10) : null)
+  const valor = Number(p.valor || 0)
+  const iss = cfg.iss == null ? null : Number(cfg.iss)
+  const avisos: string[] = []
+  if (t.doc.length !== 14 && t.doc.length !== 11) avisos.push('Cliente sem CNPJ/CPF válido no cadastro.')
+  if (!t.cep) avisos.push('Cliente sem CEP no cadastro.')
+  if (!t.endereco) avisos.push('Cliente sem endereço no cadastro.')
+  if (!cfg.servico_codigo && !cfg.servico_id) avisos.push('Falta o serviço municipal na configuração.')
+  if (iss == null) avisos.push('Falta a alíquota do ISS na configuração.')
+  return {
+    prestador: PRESTADOR,
+    tomador: { nome: t.nome, doc: t.doc, email: t.email, endereco: t.endereco, bairro: t.bairro, cep: t.cep, cidade: t.cidade },
+    servico: { codigo: cfg.servico_codigo, nome: cfg.servico_nome, descricao: (cfg.descricao || '').replace('{competencia}', ref?.extenso ?? '') },
+    competencia: ref?.extenso ?? null, pagoEm: p.pago_em, valor,
+    iss: { aliquota: iss, valor: iss == null ? null : Math.round(valor * iss) / 100, retido: false },
+    retencoes: 'Nenhuma (ISS não retido; IR, PIS, COFINS, CSLL e INSS = 0)',
+    liquido: valor, avisos,
+  }
+}
+
+export async function criarPrevia(paymentId: string) {
+  const r = await pool.query(
+    `SELECT f.lead_id, f.competencia, f.valor FROM financeiro_cobrancas f JOIN leads l ON l.id = f.lead_id
+      WHERE f.asaas_payment_id = $1 AND l.contabilidade = 'atuan'`, [paymentId])
+  const p = r.rows[0]
+  if (!p) return
+  await pool.query(
+    `INSERT INTO financeiro_notas (asaas_payment_id, lead_id, competencia, valor, status, origem)
+     VALUES ($1, $2, $3, $4, 'PREVIA', 'automatica') ON CONFLICT (asaas_payment_id) DO NOTHING`,
+    [paymentId, p.lead_id, p.competencia, p.valor])
+}
+
+export async function descartar(paymentId: string) {
+  await pool.query(`UPDATE financeiro_notas SET status = 'DESCARTADA', atualizado_em = now() WHERE asaas_payment_id = $1 AND status = 'PREVIA'`, [paymentId])
+  return { ok: true }
 }

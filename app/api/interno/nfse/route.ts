@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { lerConfig, salvarConfig, situacaoAsaas, buscarServicos, emitirNota, rodada, listar } from '@/lib/nfse'
+import { lerConfig, salvarConfig, situacaoAsaas, buscarServicos, emitirNota, rodada, listar, previa, descartar } from '@/lib/nfse'
 
 export const dynamic = 'force-dynamic'
 
@@ -25,6 +25,8 @@ export async function POST(req: NextRequest) {
       case 'servicos': return NextResponse.json(await buscarServicos(String(b.busca || '')))
       case 'config': return NextResponse.json(await salvarConfig(b.config || {}, String(b.usuario || '')))
       case 'emitir': return NextResponse.json(await emitirNota(String(b.paymentId || ''), 'manual'))
+      case 'previa': return NextResponse.json(await previa(String(b.paymentId || '')))
+      case 'descartar': return NextResponse.json(await descartar(String(b.paymentId || '')))
       default: return NextResponse.json({ error: 'ação desconhecida' }, { status: 400 })
     }
   } catch (e) {

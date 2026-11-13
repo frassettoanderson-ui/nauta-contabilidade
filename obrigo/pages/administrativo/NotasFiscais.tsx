@@ -2,15 +2,14 @@
 // pela ferramenta de faturamento e cobranças, e emita a nota fiscal de serviço" — só clientes da ATUAN, automático.
 // Quem emite é o Asaas (módulo de Notas Fiscais da conta); a ligação com a prefeitura é configurada no painel do Asaas.
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { CheckCircle2, Eye, ExternalLink, FileText, Loader2, RefreshCw, Search, X } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useToast } from '../../components/ui';
 import { erroMsg } from '../societario/modais';
 
 interface Config { ativo: boolean; aprovar: boolean; inicio: string | null; servico_id: string | null; servico_codigo: string | null; servico_nome: string | null; iss: number | null; descricao: string; observacoes: string | null; atualizado_por: string | null }
-interface Nota { asaas_payment_id: string; cliente: string | null; empresaId?: string | null; competencia: string | null; valor: string | number | null; status: string; numero: string | null; pdf_url: string | null; erro: string | null; origem: string | null; criado_em: string }
-interface SemNota { asaas_payment_id: string; cliente: string | null; empresaId?: string | null; competencia: string | null; valor: string | number | null; pago_em: string | null }
+interface Nota { asaas_payment_id: string; cliente: string | null; cliente_id?: string | null; empresaId?: string | null; competencia: string | null; valor: string | number | null; status: string; numero: string | null; pdf_url: string | null; erro: string | null; origem: string | null; criado_em: string }
+interface SemNota { asaas_payment_id: string; cliente: string | null; cliente_id?: string | null; empresaId?: string | null; competencia: string | null; valor: string | number | null; pago_em: string | null }
 interface Dados { config: Config; notas: Nota[]; semNota: SemNota[]; podeConfigurar: boolean }
 interface Situacao { configurado: boolean; detalhes: Record<string, unknown>; erro?: string }
 interface Previa {
@@ -55,7 +54,7 @@ export default function NotasFiscais() {
   const [servicos, setServicos] = useState<Servico[] | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [prev, setPrev] = useState<{ id: string; dados: Previa } | null>(null);
-  const navigate = useNavigate();
+  const [cad, setCad] = useState<Record<string, string | null> | null>(null);
 
   const carregar = useCallback(async () => {
     try { const r = await api.get<Dados>('/atuan/nfse'); setD(r); setCfg(r.config); setErro(null); }
@@ -105,8 +104,24 @@ export default function NotasFiscais() {
     try { await api.post('/atuan/nfse/acao', { acao: 'descartar', paymentId }); setPrev(null); carregar(); }
     catch (e) { toast('erro', erroMsg(e)); }
   }
-  const Cliente = ({ nome, empresaId }: { nome: string | null; empresaId?: string | null }) => empresaId
-    ? <button onClick={() => navigate(`/empresas/${empresaId}`)} title="Abrir o cadastro para corrigir" className="text-left font-medium text-marca-600 hover:underline">{nome || '—'}</button>
+  async function abrirCadastro(clienteId?: string | null) {
+    if (!clienteId) { toast('erro', 'Cliente sem cadastro no sistema.'); return; }
+    try { setCad(await api.post<Record<string, string | null>>('/atuan/nfse/acao', { acao: 'cadastro', clienteId })); }
+    catch (e) { toast('erro', erroMsg(e)); }
+  }
+  async function salvarCadastro() {
+    if (!cad) return;
+    setOcupado('cad');
+    try {
+      const { id, ...dados } = cad;
+      await api.post('/atuan/nfse/acao', { acao: 'cadastro_salvar', clienteId: id, dados });
+      toast('ok', 'Cadastro salvo. A nota usa estes dados.');
+      setCad(null); carregar();
+      if (prev) verPrevia(prev.id);
+    } catch (e) { toast('erro', erroMsg(e)); } finally { setOcupado(null); }
+  }
+  const Cliente = ({ nome, clienteId }: { nome: string | null; clienteId?: string | null }) => clienteId
+    ? <button onClick={() => abrirCadastro(clienteId)} title="Abrir o cadastro para corrigir" className="text-left font-medium text-marca-600 hover:underline">{nome || '—'}</button>
     : <span>{nome || '—'}</span>;
 
   const pode = !!d?.podeConfigurar;
@@ -197,7 +212,7 @@ export default function NotasFiscais() {
                 const [rot, cor] = STATUS[n.status] ?? [n.status, 'bg-slate-100 text-slate-600'];
                 return (
                   <tr key={n.asaas_payment_id} className="border-t border-slate-100 align-top">
-                    <td className="py-1.5"><Cliente nome={n.cliente} empresaId={n.empresaId} />{n.erro && <div className="text-[12px] text-red-600">{n.erro}</div>}</td>
+                    <td className="py-1.5"><Cliente nome={n.cliente} clienteId={n.cliente_id} />{n.erro && <div className="text-[12px] text-red-600">{n.erro}</div>}</td>
                     <td>{mesRef(n.competencia)}</td><td>{real(n.valor)}</td>
                     <td><span className={`${BADGE} ${cor}`}>{rot}</span></td><td>{n.numero || '—'}</td>
                     <td className="text-right">
@@ -225,7 +240,7 @@ export default function NotasFiscais() {
             <tbody>
               {d.semNota.map((p) => (
                 <tr key={p.asaas_payment_id} className="border-t border-slate-100">
-                  <td className="py-1.5"><Cliente nome={p.cliente} empresaId={p.empresaId} /></td><td>{mesRef(p.competencia)}</td><td>{real(p.valor)}</td><td>{data(p.pago_em)}</td>
+                  <td className="py-1.5"><Cliente nome={p.cliente} clienteId={p.cliente_id} /></td><td>{mesRef(p.competencia)}</td><td>{real(p.valor)}</td><td>{data(p.pago_em)}</td>
                   <td className="text-right">
                     <button onClick={() => verPrevia(p.asaas_payment_id)} disabled={!!ocupado} className="inline-flex items-center gap-1 rounded border border-slate-300 px-2 py-0.5 text-slate-600 hover:bg-slate-50">
                       {ocupado === p.asaas_payment_id ? <Loader2 size={12} className="animate-spin" /> : <><Eye size={12} /> Ver prévia</>}
@@ -237,6 +252,28 @@ export default function NotasFiscais() {
           </table>
         )}
       </div>
+      {cad && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4" onClick={() => setCad(null)}>
+          <div className="max-h-[90vh] w-full max-w-xl overflow-auto rounded-lg bg-white p-5 text-[13px]" onClick={(e) => e.stopPropagation()}>
+            <div className="mb-3 flex items-center justify-between"><h2 className="text-base font-semibold text-slate-800">Cadastro do cliente (tomador da nota)</h2><button onClick={() => setCad(null)}><X size={18} /></button></div>
+            <p className="mb-3 text-slate-500">Empresa (CNPJ) usa os dados da empresa; pessoa física usa nome completo e CPF. Salvar atualiza o cadastro e a ficha do Obrigô.</p>
+            <div className="grid grid-cols-2 gap-2">
+              {([['emp_nome', 'Razão social', 2], ['emp_cnpj', 'CNPJ', 1], ['emp_email', 'E-mail da empresa', 1], ['emp_endereco', 'Endereço (rua, número, complemento)', 2],
+                 ['emp_bairro', 'Bairro', 1], ['emp_cep', 'CEP', 1], ['emp_cidade_estado', 'Cidade/UF', 1], ['emp_fantasia', 'Nome fantasia', 1],
+                 ['cli_nome_completo', 'Responsável / pessoa física — nome', 1], ['cli_cpf', 'CPF', 1]] as [string, string, number][]).map(([k, rot, col]) => (
+                <div key={k} className={col === 2 ? 'col-span-2' : ''}>
+                  <label className="text-[12px] text-slate-500">{rot}</label>
+                  <input className={campo} value={cad[k] ?? ''} onChange={(e) => setCad({ ...cad, [k]: e.target.value })} />
+                </div>
+              ))}
+            </div>
+            <div className="mt-4 flex justify-end gap-2">
+              <button onClick={() => setCad(null)} className="rounded border border-slate-300 px-3 py-1.5 text-slate-600">Cancelar</button>
+              <button onClick={salvarCadastro} disabled={ocupado === 'cad'} className="rounded bg-status-ok px-3 py-1.5 font-medium text-white disabled:opacity-50">{ocupado === 'cad' ? 'Salvando…' : 'Salvar'}</button>
+            </div>
+          </div>
+        </div>
+      )}
       {prev && (() => {
         const v = prev.dados; const nota = d?.notas.find((n) => n.asaas_payment_id === prev.id);
         const linha = (k: string, val: ReactNode) => <div className="flex justify-between gap-3 border-b border-slate-100 py-1"><span className="text-slate-500">{k}</span><span className="text-right font-medium text-slate-800">{val}</span></div>;
@@ -247,7 +284,7 @@ export default function NotasFiscais() {
               {v.avisos.length > 0 && <div className="mb-3 rounded border border-amber-300 bg-amber-50 p-2 text-amber-800">{v.avisos.map((a) => <div key={a}>⚠️ {a}</div>)}</div>}
               <h3 className="mt-1 font-semibold text-slate-600">Prestador</h3>
               {linha('Nome', v.prestador.nome)}{linha('CNPJ', v.prestador.cnpj)}{linha('Município', v.prestador.municipio)}
-              <h3 className="mt-3 font-semibold text-slate-600">Tomador (cliente) {nota?.empresaId && <button onClick={() => navigate(`/empresas/${nota.empresaId}`)} className="ml-2 text-[12px] font-normal text-marca-600 hover:underline">corrigir no cadastro</button>}</h3>
+              <h3 className="mt-3 font-semibold text-slate-600">Tomador (cliente) {(nota?.cliente_id || d?.semNota.find((x) => x.asaas_payment_id === prev.id)?.cliente_id) && <button onClick={() => abrirCadastro(nota?.cliente_id || d?.semNota.find((x) => x.asaas_payment_id === prev.id)?.cliente_id)} className="ml-2 text-[12px] font-normal text-marca-600 hover:underline">corrigir no cadastro</button>}</h3>
               {linha('Nome', v.tomador.nome || '—')}{linha('CNPJ/CPF', docFmt(v.tomador.doc))}{linha('E-mail', v.tomador.email || '—')}
               {linha('Endereço', [v.tomador.endereco, v.tomador.bairro].filter(Boolean).join(' — ') || '—')}{linha('CEP / Cidade', `${v.tomador.cep || '—'} · ${v.tomador.cidade || '—'}`)}
               <h3 className="mt-3 font-semibold text-slate-600">Serviço</h3>

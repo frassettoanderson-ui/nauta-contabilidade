@@ -1,6 +1,7 @@
 import pool from './db'
 import { asaasApi } from './asaas'
 import { referenciaDe } from './referencia'
+import { syncEmpresaFromNauta } from './obrigo-sync'
 
 // ─── Nota fiscal de serviço automática (13/11/2026, usuário) ────────────────
 // "Quando o cliente pagou (faturamento/cobranças), emitir a nota fiscal de serviço" — só clientes da ATUAN
@@ -259,4 +260,25 @@ export async function criarPrevia(paymentId: string) {
 export async function descartar(paymentId: string) {
   await pool.query(`UPDATE financeiro_notas SET status = 'DESCARTADA', atualizado_em = now() WHERE asaas_payment_id = $1 AND status = 'PREVIA'`, [paymentId])
   return { ok: true }
+}
+
+// 13/11/2026 (usuário: "quando clico na empresa dá não encontrada"): a ficha do Obrigô depende do perfil (Atuan × Nauta).
+// O cadastro do cliente para a nota abre na própria tela de notas: lê e grava no cadastro do ERP e sobe para o Obrigô.
+export async function lerCadastro(clienteId: string) {
+  const r = await pool.query(
+    `SELECT id, emp_nome, emp_fantasia, emp_cnpj, emp_email, emp_endereco, emp_bairro, emp_cep, emp_cidade_estado,
+            cli_nome_completo, cli_cpf, cli_email FROM clientes WHERE id = $1`, [clienteId])
+  if (!r.rows[0]) throw new Error('Cadastro do cliente não encontrado.')
+  return r.rows[0]
+}
+
+export async function salvarCadastro(clienteId: string, d: Record<string, string | null>) {
+  const campos = ['emp_nome', 'emp_fantasia', 'emp_cnpj', 'emp_email', 'emp_endereco', 'emp_bairro', 'emp_cep', 'emp_cidade_estado',
+    'cli_nome_completo', 'cli_cpf', 'cli_email']
+  const sets: string[] = []; const vals: unknown[] = [clienteId]
+  for (const c of campos) if (c in d) { vals.push(d[c] === '' ? null : d[c]); sets.push(`${c} = $${vals.length}`) }
+  if (!sets.length) return lerCadastro(clienteId)
+  await pool.query(`UPDATE clientes SET ${sets.join(', ')}, atualizado_em = now() WHERE id = $1`, vals)
+  await syncEmpresaFromNauta(clienteId)  // a ficha do Obrigô acompanha
+  return lerCadastro(clienteId)
 }

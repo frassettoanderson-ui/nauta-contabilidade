@@ -3,8 +3,8 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
-import { Loader2, Check, CheckCircle2, Link2, Rocket, MessageCircle, Pencil, ClipboardCheck, X, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Copy, ExternalLink, Clock, LayoutGrid, List as ListIcon, Eye, EyeOff, Search } from 'lucide-react'
-import { getOnboardingBoard, setOnboardingCheck, concluirOnboarding, gerarLinkCadastro, abrirFichaObrigo, type OnboardingCliente } from '@/lib/api'
+import { Loader2, Check, CheckCircle2, Link2, Rocket, MessageCircle, Pencil, ClipboardCheck, X, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Copy, ExternalLink, Clock, Briefcase, LayoutGrid, List as ListIcon, Eye, EyeOff, Search } from 'lucide-react'
+import { getOnboardingBoard, setOnboardingCheck, concluirOnboarding, gerarLinkCadastro, abrirFichaObrigo, enviarParaSocietario, type OnboardingCliente } from '@/lib/api'
 import { SETORES, itensDoSetor, podeEditarSetor, checksEfetivos, setorConcluido, setorItensCompletos, tudoConcluido, doneKey, ITEM_CADASTRO, type SetorId } from '@/lib/onboarding-checklist'
 import { ONBOARDING_CATEGORIAS } from '@/lib/onboarding'
 import { useRealtime } from '@/components/sistema/useRealtime'
@@ -121,6 +121,7 @@ export default function OnboardingPage() {
   }
 
   const [abrindo, setAbrindo] = useState<string | null>(null)
+  const [paraSocietario, setParaSocietario] = useState<OnboardingCliente | null>(null)
   async function abrirCadastro(c: OnboardingCliente) {
     setAbrindo(c.id)
     try {
@@ -275,7 +276,8 @@ export default function OnboardingPage() {
                         </a>
                         <MiniBtn title="Editar lead" onClick={() => setEditId(c.id)}><Pencil size={14} /></MiniBtn>
                         <MiniBtn title="Anotações do cliente" onClick={() => setAnotacoesLead({ id: c.id, nome: c.emp_nome || c.nome })} color="var(--sys-accent)"><Clock size={14} /></MiniBtn>
-                        <MiniBtn title="Cadastro (Obrigô)" onClick={() => abrirCadastro(c)} color="#22c55e">
+                        <MiniBtn title="Enviar para o Societário (novo formulário no Kanban)" onClick={() => setParaSocietario(c)} color="#f59e0b"><Briefcase size={14} /></MiniBtn>
+                      <MiniBtn title="Cadastro (Obrigô)" onClick={() => abrirCadastro(c)} color="#22c55e">
                           {abrindo === c.id ? <Loader2 size={15} className="animate-spin" /> : <ClipboardCheck size={15} />}
                         </MiniBtn>
                       </div>
@@ -339,6 +341,7 @@ export default function OnboardingPage() {
                       </a>
                       <MiniBtn title="Editar lead" onClick={() => setEditId(c.id)}><Pencil size={14} /></MiniBtn>
                       <MiniBtn title="Anotações do cliente" onClick={() => setAnotacoesLead({ id: c.id, nome: c.emp_nome || c.nome })} color="var(--sys-accent)"><Clock size={14} /></MiniBtn>
+                      <MiniBtn title="Enviar para o Societário (novo formulário no Kanban)" onClick={() => setParaSocietario(c)} color="#f59e0b"><Briefcase size={14} /></MiniBtn>
                       <MiniBtn title="Cadastro (Obrigô)" onClick={() => abrirCadastro(c)} color="#22c55e">
                         {abrindo === c.id ? <Loader2 size={15} className="animate-spin" /> : <ClipboardCheck size={15} />}
                       </MiniBtn>
@@ -480,6 +483,7 @@ export default function OnboardingPage() {
 
       {editId && <LeadModal leadId={editId} mode="edit" onClose={() => setEditId(null)} onChanged={load} />}
       {anotacoesLead && <AnotacoesModal leadId={anotacoesLead.id} nome={anotacoesLead.nome} onClose={() => setAnotacoesLead(null)} />}
+      {paraSocietario && <SocietarioModal cliente={paraSocietario} onClose={() => setParaSocietario(null)} />}
       {concluindo && <ConcluirModal cliente={concluindo} onClose={() => setConcluindo(null)} onConfirm={confirmarConclusao} />}
     </div>
   )
@@ -545,6 +549,60 @@ function ConcluirModal({ cliente, onClose, onConfirm }: {
             className="inline-flex items-center gap-2 px-5 h-10 rounded-lg text-sm font-bold text-white disabled:opacity-60"
             style={{ background: 'linear-gradient(135deg, #22c55e, #16a34a)' }}>
             {saving ? <Loader2 size={15} className="animate-spin" /> : <><CheckCircle2 size={15} /> Concluir e enviar ao Financeiro</>}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// 13/11/2026: Onboarding → Societário. Escolhe o tipo de processo; o card entra na coluna "Formulário" do Kanban do Societário.
+function SocietarioModal({ cliente, onClose }: { cliente: OnboardingCliente; onClose: () => void }) {
+  const [servico, setServico] = useState('')
+  const [obs, setObs] = useState('')
+  const [saving, setSaving] = useState(false)
+  const FS = { background: 'var(--sys-surface-3)', border: '1px solid var(--sys-border-2)' }
+
+  async function enviar() {
+    if (!servico) { alert('Escolha o tipo de processo.'); return }
+    setSaving(true)
+    try {
+      const r = await enviarParaSocietario(cliente.id, servico, obs)
+      alert(r.jaExistia
+        ? `Já existe um processo de ${servico} aberto para este cliente no Societário${r.codigo ? ` (${r.codigo})` : ''}.`
+        : `Enviado para o Societário${r.codigo ? ` — processo ${r.codigo}` : ''}, na coluna Formulário.`)
+      onClose()
+    } catch (e) {
+      alert(e instanceof Error ? e.message : 'Não foi possível enviar para o Societário.')
+    } finally { setSaving(false) }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-black/60" onClick={onClose} />
+      <div className="relative w-full max-w-md rounded-2xl p-6" style={{ background: 'var(--sys-modal)', border: '1px solid var(--sys-border-2)' }}>
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-lg font-black text-white flex items-center gap-2"><Briefcase size={18} className="text-[#f59e0b]" /> Enviar para o Societário</h2>
+          <button onClick={onClose} className="text-gray-500 hover:text-white"><X size={20} /></button>
+        </div>
+        <p className="text-sm text-gray-300 mb-1 truncate">{cliente.emp_nome || cliente.nome}</p>
+        <p className="text-xs text-gray-500 mb-4">Vai aparecer no Kanban do Societário como novo formulário (coluna Formulário).</p>
+        <label className="block text-xs font-semibold text-gray-400 mb-1">Tipo de processo</label>
+        <div className="grid grid-cols-3 gap-2 mb-4">
+          {['Abertura', 'Alteração', 'Baixa'].map(s => (
+            <button key={s} onClick={() => setServico(s)} className="h-10 rounded-lg text-sm font-semibold"
+              style={servico === s ? { background: '#f59e0b', color: '#111' } : { ...FS, color: '#d1d5db' }}>{s}</button>
+          ))}
+        </div>
+        <label className="block text-xs font-semibold text-gray-400 mb-1">Observação (opcional)</label>
+        <textarea value={obs} onChange={e => setObs(e.target.value)} rows={3} placeholder="Ex.: incluir atividade, mudar endereço…"
+          className="w-full px-3.5 py-2 rounded-lg text-sm text-white placeholder-gray-600 outline-none" style={FS} />
+        <div className="flex justify-end gap-2 mt-6">
+          <button onClick={onClose} className="px-4 h-10 rounded-lg text-sm text-gray-300" style={FS}>Cancelar</button>
+          <button onClick={enviar} disabled={saving}
+            className="inline-flex items-center gap-2 px-5 h-10 rounded-lg text-sm font-bold text-black disabled:opacity-60"
+            style={{ background: 'linear-gradient(135deg, #fbbf24, #f59e0b)' }}>
+            {saving ? <Loader2 size={15} className="animate-spin" /> : <><Briefcase size={15} /> Enviar</>}
           </button>
         </div>
       </div>

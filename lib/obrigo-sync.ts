@@ -129,3 +129,25 @@ export async function syncEmpresaFromLead(leadId: string): Promise<void> {
     console.error('[obrigo-sync] falha ao resolver cliente do lead', leadId, (e as Error).message)
   }
 }
+
+// 13/11/2026: botão "Enviar para o Societário" do Onboarding → card novo na coluna "Formulário" do Kanban do Societário.
+export async function enviarSocietarioObrigo(leadId: string, servico: string, observacao: string, ator: string):
+  Promise<{ ok: true; codigo?: string; jaExistia: boolean } | { ok: false; erro: string }> {
+  const secret = process.env.SSO_GESTOROA_SECRET
+  if (!secret) return { ok: false, erro: 'Integração com o Obrigô não configurada.' }
+  const clienteId = await ensureClienteForLead(leadId)
+  if (!clienteId) return { ok: false, erro: 'Cadastro do cliente não encontrado.' }
+  await syncEmpresaFromNauta(clienteId)
+  try {
+    const r = await fetch(`${OBRIGO_API}/api/v1/interno/societario-from-nauta`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-internal-secret': secret },
+      body: JSON.stringify({ nautaClienteId: clienteId, servico, observacao, ator }),
+    })
+    const j = await r.json().catch(() => null)
+    if (!r.ok) return { ok: false, erro: j?.error?.message || j?.message || `Obrigô respondeu ${r.status}` }
+    return { ok: true, codigo: j?.data?.codigo, jaExistia: !!j?.data?.jaExistia }
+  } catch (e) {
+    return { ok: false, erro: (e as Error).message }
+  }
+}

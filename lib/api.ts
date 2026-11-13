@@ -301,6 +301,13 @@ export function abrirFichaObrigo(leadId: string): Promise<{ empresaId: string; p
   }).then(r => json<{ empresaId: string; path: string }>(r))
 }
 
+// Envia o cliente do Onboarding para o Kanban do Societário (card na coluna "Formulário").
+export function enviarParaSocietario(leadId: string, servico: string, observacao: string): Promise<{ ok: true; codigo?: string; jaExistia: boolean }> {
+  return fetch(`/api/onboarding/enviar-societario`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ leadId, servico, observacao }),
+  }).then(r => json<{ ok: true; codigo?: string; jaExistia: boolean }>(r))
+}
+
 // ─── USUÁRIOS ────────────────────────────────────────────────────────────────
 
 export function createUsuario(username: string, password: string, role: string): Promise<void> {

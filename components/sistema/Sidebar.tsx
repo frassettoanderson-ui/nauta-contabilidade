@@ -121,6 +121,7 @@ const NAV: NavItem[] = [
     { label: 'Administrativo', icon: Briefcase, children: [
       { label: 'Entregas de documentos', icon: Send, href: `${OB}/administrativo/entregas-documentos` },
       { label: 'Robôs', icon: Bot, href: `${OB}/administrativo/robos` },
+      { label: 'Notas fiscais', icon: FileText, href: `${OB}/administrativo/notas-fiscais` },
     ] },
     { label: 'Relatorios', icon: Folder, children: [
       { label: 'Insights com filtros', icon: TrendingUp, href: `${OB}/insights` },

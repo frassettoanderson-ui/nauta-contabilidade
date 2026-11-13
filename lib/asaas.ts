@@ -544,6 +544,10 @@ export async function processarWebhook(body: { event?: string; payment?: AsaasPa
   }
   await upsertCobranca(p, lead.id, lead.empresa_id, compOverride)
   emitCrmChange()
+  // 13/11/2026: pagamento recebido de cliente da Atuan → nota fiscal de serviço automática (lib/nfse.ts; nunca derruba o webhook)
+  if (['PAYMENT_RECEIVED', 'PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED_IN_CASH'].includes(String(body.event))) {
+    import('./nfse').then((m) => m.notaAutomatica(p.id)).catch(() => {})
+  }
   return { ok: true, event: body.event, leadId: lead.id }
 }
 
@@ -643,3 +647,6 @@ export async function excluirServicoAvulso(leadId: string, id: string) {
   emitCrmChange()
   return { ok: true }
 }
+
+// 13/11/2026: usado pela nota fiscal automática (lib/nfse.ts)
+export { api as asaasApi }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { processarWebhook } from '@/lib/asaas'
 import { processarEventoPixAuto } from '@/lib/pix-automatico'
+import { atualizarPorWebhook } from '@/lib/nfse'
 
 export const dynamic = 'force-dynamic'
 
@@ -10,11 +11,13 @@ export async function POST(req: NextRequest) {
   const esperado = process.env.ASAAS_WEBHOOK_TOKEN || ''
   const recebido = req.headers.get('asaas-access-token') || ''
   if (!esperado || recebido !== esperado) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
-  let body: { event?: string; payment?: never; authorization?: never; paymentInstruction?: never } = {}
+  let body: { event?: string; payment?: never; authorization?: never; paymentInstruction?: never; invoice?: never } = {}
   try { body = await req.json() } catch { return NextResponse.json({ error: 'json inválido' }, { status: 400 }) }
   try {
     const ev = String(body.event || '')
-    const r = ev.startsWith('PIX_AUTOMATIC_') ? await processarEventoPixAuto(body) : await processarWebhook(body)
+    // 13/11/2026: INVOICE_* = andamento da nota fiscal (lib/nfse.ts)
+    const r = ev.startsWith('INVOICE_') ? await atualizarPorWebhook(body.invoice as never)
+      : ev.startsWith('PIX_AUTOMATIC_') ? await processarEventoPixAuto(body) : await processarWebhook(body)
     return NextResponse.json(r)
   } catch (e) {
     // 500 faz o Asaas reenviar depois (fila sequencial) — não perde o evento

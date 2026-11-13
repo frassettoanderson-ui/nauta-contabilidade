@@ -40,6 +40,7 @@ import AcessosEcac from './pages/fiscal/Acessos';
 import ConsultaOptantes from './pages/fiscal/Optantes';
 import EntregasDocumentos from './pages/administrativo/EntregasDocumentos';
 import CentralRobos from './pages/administrativo/Robos';
+import NotasFiscais from './pages/administrativo/NotasFiscais';
 import Integracoes from './pages/integracoes/Integracoes';
 import Auditoria from './pages/Auditoria';
 import EmpresasList from './pages/empresas/EmpresasList';
@@ -161,6 +162,7 @@ function Rotas() {
         <Route path="entregas/calendario" element={<Calendario />} />
         <Route path="administrativo/entregas-documentos" element={<EntregasDocumentos />} />
         <Route path="administrativo/robos" element={<CentralRobos />} />
+        <Route path="administrativo/notas-fiscais" element={<NotasFiscais />} />
         <Route path="documentos/armazenamento" element={<Armazenamento />} />
         <Route path="documentos/protocolos-fisicos" element={<ProtocolosFisicos />} />
         <Route path="documentos/protocolos-fisicos/novo" element={<ProtocoloFisicoForm />} />

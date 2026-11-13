@@ -148,7 +148,7 @@ export default function NotasFiscais() {
             : d.config.ativo ? <span className={`${BADGE} bg-emerald-100 text-emerald-700`}>Emissão automática LIGADA desde {data(d.config.inicio)}</span>
             : <span className={`${BADGE} bg-amber-100 text-amber-700`}>Emissão automática desligada</span>}
           {sit && (sit.erro ? <span className={`${BADGE} bg-red-100 text-red-700`}>Asaas: {sit.erro}</span>
-            : sit.configurado ? <span className={`${BADGE} bg-emerald-100 text-emerald-700`}>Asaas pronto para emitir (inscrição municipal {String(sit.detalhes.inscricaoMunicipal)})</span>
+            : sit.configurado ? <span className={`${BADGE} bg-emerald-100 text-emerald-700`}>Asaas pronto para emitir (inscrição municipal {String(sit.detalhes.inscricaoMunicipal)} · série {String(sit.detalhes.serieRps ?? '—')} · próximo nº {String(sit.detalhes.proximoRps ?? '—')})</span>
             : <span className={`${BADGE} bg-red-100 text-red-700`}>Asaas: módulo de notas fiscais ainda não configurado (Asaas › Notas Fiscais › Configurações)</span>)}
         </div>
       </div>

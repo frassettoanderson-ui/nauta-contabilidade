@@ -124,9 +124,8 @@ export async function emitirNota(paymentId: string, origem: 'automatica' | 'manu
     // 13/11/2026: nova tentativa reaproveita a nota que já existe no Asaas (atualiza e manda de novo) — não cria nota duplicada
     const antiga = (await pool.query(`SELECT asaas_invoice_id FROM financeiro_notas WHERE asaas_payment_id = $1`, [paymentId])).rows[0]?.asaas_invoice_id
     let inv: Invoice | null = null
-    if (antiga) {
-      try { inv = await asaasApi<Invoice>(`/invoices/${antiga}`, { method: 'PUT', body: JSON.stringify(corpo) }) } catch { inv = null }
-    }
+    // 13/11/2026: nota que deu erro no Portal guarda a série antiga da DPS → cancela no Asaas e cria uma nova (com a série atual)
+    if (antiga) { try { await asaasApi(`/invoices/${antiga}/cancel`, { method: 'POST' }) } catch { /* já estava com erro/cancelada */ } }
     if (!inv) inv = await asaasApi<Invoice>('/invoices', { method: 'POST', body: JSON.stringify({ payment: paymentId, ...corpo }) })
     await gravarInvoice(paymentId, inv)
     try { await gravarInvoice(paymentId, await asaasApi<Invoice>(`/invoices/${inv.id}/authorize`, { method: 'POST' })) }

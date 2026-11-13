@@ -55,7 +55,9 @@ export default function NotasFiscais() {
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [prev, setPrev] = useState<{ id: string; dados: Previa } | null>(null);
   const [cad, setCad] = useState<Record<string, string | null> | null>(null);
-  const [comp, setComp] = useState('');  // 13/11/2026: filtro por competência (mês dos serviços, MM/AAAA)
+  // 13/11/2026 (usuário): "o filtro sempre fixado na competência atual" — abre no mês dos serviços que está sendo cobrado agora
+  // (honorário que vence neste mês = serviços do mês anterior; em novembro → 10/AAAA)
+  const [comp, setComp] = useState(() => { const h = new Date(); h.setDate(1); h.setMonth(h.getMonth() - 1); return `${String(h.getMonth() + 1).padStart(2, '0')}/${h.getFullYear()}`; });
 
   const carregar = useCallback(async () => {
     try { const r = await api.get<Dados>('/atuan/nfse'); setD(r); setCfg(r.config); setErro(null); }
@@ -230,7 +232,7 @@ export default function NotasFiscais() {
           <label className="flex items-center gap-2 text-slate-600">Competência (serviços de):
             <select value={comp} onChange={(e) => setComp(e.target.value)} className="rounded border border-slate-300 px-2 py-1 text-[13px]">
               <option value="">Todas</option>
-              {competencias.map((c) => <option key={c} value={c}>{c}</option>)}
+              {[...new Set([comp, ...competencias])].filter(Boolean).map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
           </label>
           </div>

@@ -69,13 +69,19 @@ export async function buscarServicos(descricao: string) {
   return (r.data || []).slice(0, 30)
 }
 
+// Traduz os erros mais comuns do Portal Nacional em o que fazer
+function explicarErro(m: string) {
+  if (/GW1992/.test(m)) return m + ' → No Asaas (Notas Fiscais › Configurações), mude a SÉRIE para um número entre 80000 e 89999 (ex.: 80000) e clique em Tentar de novo.'
+  return m
+}
+
 interface Invoice { id: string; status: string; number?: string | null; pdfUrl?: string | null; xmlUrl?: string | null; statusDescription?: string | null }
 
 async function gravarInvoice(paymentId: string, inv: Invoice) {
   await pool.query(
     `UPDATE financeiro_notas SET asaas_invoice_id = $2, status = $3, numero = $4, pdf_url = $5, xml_url = $6,
        erro = CASE WHEN $3 = 'ERROR' THEN $7 ELSE NULL END, atualizado_em = now() WHERE asaas_payment_id = $1`,
-    [paymentId, inv.id, inv.status, inv.number ?? null, inv.pdfUrl ?? null, inv.xmlUrl ?? null, inv.statusDescription ?? 'Erro na prefeitura']
+    [paymentId, inv.id, inv.status, inv.number ?? null, inv.pdfUrl ?? null, inv.xmlUrl ?? null, explicarErro(inv.statusDescription ?? 'Erro na prefeitura')]
   )
 }
 
@@ -108,18 +114,27 @@ export async function emitirNota(paymentId: string, origem: 'automatica' | 'manu
   const hoje = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10) // data de Brasília
   try {
     await atualizarTomador(p.lead_id)  // o que foi corrigido no cadastro vai para a nota
-    const inv = await asaasApi<Invoice>('/invoices', {
-      method: 'POST',
-      body: JSON.stringify({
-        payment: paymentId, serviceDescription: descricao, observations: cfg.observacoes || '', value: Number(p.valor),
-        deductions: 0, effectiveDate: hoje, updatePayment: false,
-        ...(cfg.servico_id ? { municipalServiceId: cfg.servico_id } : { municipalServiceCode: cfg.servico_codigo }),
-        municipalServiceName: cfg.servico_nome || descricao,
-        taxes: { ...SEM_RETENCAO, iss: Number(cfg.iss) },
-      }),
-    })
+    const corpo = {
+      serviceDescription: descricao, observations: cfg.observacoes || '', value: Number(p.valor),
+      deductions: 0, effectiveDate: hoje, updatePayment: false,
+      ...(cfg.servico_id ? { municipalServiceId: cfg.servico_id } : { municipalServiceCode: cfg.servico_codigo }),
+      municipalServiceName: cfg.servico_nome || descricao,
+      taxes: { ...SEM_RETENCAO, iss: Number(cfg.iss) },
+    }
+    // 13/11/2026: nova tentativa reaproveita a nota que já existe no Asaas (atualiza e manda de novo) — não cria nota duplicada
+    const antiga = (await pool.query(`SELECT asaas_invoice_id FROM financeiro_notas WHERE asaas_payment_id = $1`, [paymentId])).rows[0]?.asaas_invoice_id
+    let inv: Invoice | null = null
+    if (antiga) {
+      try { inv = await asaasApi<Invoice>(`/invoices/${antiga}`, { method: 'PUT', body: JSON.stringify(corpo) }) } catch { inv = null }
+    }
+    if (!inv) inv = await asaasApi<Invoice>('/invoices', { method: 'POST', body: JSON.stringify({ payment: paymentId, ...corpo }) })
     await gravarInvoice(paymentId, inv)
-    try { await gravarInvoice(paymentId, await asaasApi<Invoice>(`/invoices/${inv.id}/authorize`, { method: 'POST' })) } catch { /* fica agendada; o Asaas emite na data */ }
+    try { await gravarInvoice(paymentId, await asaasApi<Invoice>(`/invoices/${inv.id}/authorize`, { method: 'POST' })) }
+    catch (e) {
+      const msg = (e as Error).message
+      await pool.query(`UPDATE financeiro_notas SET status = 'ERROR', erro = $2, atualizado_em = now() WHERE asaas_payment_id = $1`, [paymentId, msg])
+      return { status: 'ERROR', erro: msg }
+    }
     return { status: 'ENVIADA' }
   } catch (e) {
     await pool.query(`UPDATE financeiro_notas SET status = 'ERROR', erro = $2, atualizado_em = now() WHERE asaas_payment_id = $1`, [paymentId, (e as Error).message])

@@ -95,6 +95,19 @@ export default function NotasFiscais() {
     } catch (e) { toast('erro', erroMsg(e)); } finally { setOcupado(null); }
   }
 
+  const pendentes = () => [
+    ...notas.filter((n) => ['PREVIA', 'ERROR', 'AGUARDANDO_CONFIG', 'CANCELED'].includes(n.status)).map((n) => n.asaas_payment_id),
+    ...semNota.map((p) => p.asaas_payment_id),
+  ];
+  async function emitirTodas() {
+    const ids = pendentes();
+    if (!ids.length) { toast('ok', 'Nada para emitir.'); return; }
+    if (!confirm(`Emitir ${ids.length} nota(s) fiscal(is)${comp ? ` da competência ${comp}` : ''}?\n\nElas saem uma de cada vez; a lista atualiza sozinha.`)) return;
+    setOcupado('todas');
+    try { const r = await api.post<{ iniciadas: number }>('/atuan/nfse/acao', { acao: 'emitir_todas', paymentIds: ids }); toast('ok', `${r?.iniciadas ?? ids.length} nota(s) enviadas para emissão.`); }
+    catch (e) { toast('erro', erroMsg(e)); } finally { setOcupado(null); setTimeout(carregar, 15000); setTimeout(carregar, 45000); setTimeout(carregar, 90000); }
+  }
+
   async function verPrevia(paymentId: string) {
     setOcupado(paymentId);
     try { setPrev({ id: paymentId, dados: await api.post<Previa>('/atuan/nfse/acao', { acao: 'previa', paymentId }) }); }
@@ -210,12 +223,17 @@ export default function NotasFiscais() {
       <div className="rounded border border-slate-200 bg-white p-4">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold text-slate-700">Notas</h2>
+          <div className="flex flex-wrap items-center gap-3">
+          <button onClick={emitirTodas} disabled={!!ocupado} className="flex items-center gap-1.5 rounded bg-status-ok px-3 py-1.5 font-medium text-white disabled:opacity-50">
+            {ocupado === 'todas' ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />} Emitir todas ({pendentes().length})
+          </button>
           <label className="flex items-center gap-2 text-slate-600">Competência (serviços de):
             <select value={comp} onChange={(e) => setComp(e.target.value)} className="rounded border border-slate-300 px-2 py-1 text-[13px]">
               <option value="">Todas</option>
               {competencias.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
           </label>
+          </div>
         </div>
         {!notas.length ? <p className="text-slate-400">{comp ? 'Nenhuma nota nesta competência.' : 'Nenhuma nota ainda.'}</p> : (
           <table className="w-full">
@@ -230,9 +248,12 @@ export default function NotasFiscais() {
                     <td><span className={`${BADGE} ${cor}`}>{rot}</span></td><td>{n.numero || '—'}</td>
                     <td className="text-right">
                       {['PREVIA', 'ERROR', 'AGUARDANDO_CONFIG', 'CANCELED', 'DESCARTADA'].includes(n.status) && (
-                        <button onClick={() => verPrevia(n.asaas_payment_id)} disabled={!!ocupado} className="inline-flex items-center gap-1 rounded bg-marca-600 px-2 py-0.5 font-medium text-white hover:opacity-90">
-                          {ocupado === n.asaas_payment_id ? <Loader2 size={12} className="animate-spin" /> : <><Eye size={12} /> Ver prévia</>}
-                        </button>
+                        <>
+                          <button onClick={() => emitir(n.asaas_payment_id, n.cliente)} disabled={!!ocupado} className="inline-flex items-center gap-1 rounded bg-status-ok px-2 py-0.5 font-medium text-white hover:opacity-90">
+                            {ocupado === n.asaas_payment_id ? <Loader2 size={12} className="animate-spin" /> : <><CheckCircle2 size={12} /> Emitir</>}
+                          </button>
+                          <button onClick={() => verPrevia(n.asaas_payment_id)} disabled={!!ocupado} title="Ver prévia" className="ml-1 inline-flex items-center rounded border border-slate-300 px-1.5 py-0.5 text-slate-500 hover:bg-slate-50"><Eye size={12} /></button>
+                        </>
                       )}
                     </td>
                     <td className="whitespace-nowrap text-right">
@@ -253,7 +274,7 @@ export default function NotasFiscais() {
 
       <div className="rounded border border-slate-200 bg-white p-4">
         <h2 className="mb-1 font-semibold text-slate-700">Pagamentos recebidos sem nota</h2>
-        <p className="mb-2 text-slate-500">Pagamentos de antes de ligar a emissão automática. Emita um a um se precisar.</p>
+        <p className="mb-2 text-slate-500">Pagamentos de antes de ligar a emissão automática. Emita um a um ou use "Emitir todas".</p>
         {!semNota.length ? <p className="text-slate-400">Nenhum.</p> : (
           <table className="w-full">
             <thead><tr className="text-left text-[12px] text-slate-500"><th className="py-1">Cliente</th><th>Serviços de</th><th>Valor</th><th>Pago em</th><th /></tr></thead>
@@ -262,9 +283,10 @@ export default function NotasFiscais() {
                 <tr key={p.asaas_payment_id} className="border-t border-slate-100">
                   <td className="py-1.5"><Cliente nome={p.cliente} clienteId={p.cliente_id} /></td><td>{mesRef(p.competencia)}</td><td>{real(p.valor)}</td><td>{data(p.pago_em)}</td>
                   <td className="text-right">
-                    <button onClick={() => verPrevia(p.asaas_payment_id)} disabled={!!ocupado} className="inline-flex items-center gap-1 rounded border border-slate-300 px-2 py-0.5 text-slate-600 hover:bg-slate-50">
-                      {ocupado === p.asaas_payment_id ? <Loader2 size={12} className="animate-spin" /> : <><Eye size={12} /> Ver prévia</>}
+                    <button onClick={() => emitir(p.asaas_payment_id, p.cliente)} disabled={!!ocupado} className="inline-flex items-center gap-1 rounded bg-status-ok px-2 py-0.5 font-medium text-white hover:opacity-90">
+                      {ocupado === p.asaas_payment_id ? <Loader2 size={12} className="animate-spin" /> : <><CheckCircle2 size={12} /> Emitir</>}
                     </button>
+                    <button onClick={() => verPrevia(p.asaas_payment_id)} disabled={!!ocupado} title="Ver prévia" className="ml-1 inline-flex items-center rounded border border-slate-300 px-1.5 py-0.5 text-slate-500 hover:bg-slate-50"><Eye size={12} /></button>
                   </td>
                 </tr>
               ))}

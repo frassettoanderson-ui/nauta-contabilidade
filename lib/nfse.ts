@@ -12,7 +12,7 @@ import { syncEmpresaFromNauta } from './obrigo-sync'
 
 export interface NfseConfig {
   ativo: boolean; aprovar: boolean; inicio: string | null; servico_id: string | null; servico_codigo: string | null; servico_nome: string | null
-  iss: number | null; descricao: string; observacoes: string | null; atualizado_em: string; atualizado_por: string | null
+  iss: number | null; nbs?: string | null; descricao: string; observacoes: string | null; atualizado_em: string; atualizado_por: string | null
 }
 
 const PAGO = ['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH']
@@ -237,9 +237,9 @@ export async function previa(paymentId: string) {
   return {
     prestador: PRESTADOR,
     tomador: { nome: t.nome, doc: t.doc, email: t.email, endereco: t.endereco, bairro: t.bairro, cep: t.cep, cidade: t.cidade },
-    servico: { codigo: cfg.servico_codigo, nome: cfg.servico_nome, descricao: (cfg.descricao || '').replace('{competencia}', ref?.extenso ?? '') },
+    servico: { codigo: cfg.servico_codigo, nome: cfg.servico_nome, nbs: cfg.nbs ?? null, descricao: (cfg.descricao || '').replace('{competencia}', ref?.extenso ?? '') },
     competencia: ref?.extenso ?? null, pagoEm: p.pago_em, valor,
-    iss: { aliquota: iss, valor: iss == null ? null : Math.round(valor * iss) / 100, retido: false },
+    iss: { aliquota: iss, valor: iss == null || iss === 0 ? null : Math.round(valor * iss) / 100, retido: false, noSimples: iss === 0 },
     retencoes: 'Nenhuma (ISS não retido; IR, PIS, COFINS, CSLL e INSS = 0)',
     liquido: valor, avisos,
   }

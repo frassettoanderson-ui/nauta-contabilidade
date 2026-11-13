@@ -36,3 +36,6 @@ CREATE INDEX IF NOT EXISTS financeiro_notas_lead ON financeiro_notas (lead_id);
 
 -- 13/11/2026 (usuário): "preciso que me mostre uma prévia da nota, nesse primeiro momento" — pagamento vira PRÉVIA; só emite com o ok
 ALTER TABLE nfse_config ADD COLUMN IF NOT EXISTS aprovar boolean NOT NULL DEFAULT true;
+
+-- 13/11/2026: código NBS do serviço (nota modelo da Vértice: 1.1806.40.00)
+ALTER TABLE nfse_config ADD COLUMN IF NOT EXISTS nbs text;

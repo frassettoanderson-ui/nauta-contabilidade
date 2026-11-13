@@ -15,8 +15,8 @@ interface Situacao { configurado: boolean; detalhes: Record<string, unknown>; er
 interface Previa {
   prestador: { nome: string; cnpj: string; municipio: string };
   tomador: { nome: string; doc: string; email: string | null; endereco: string | null; bairro: string | null; cep: string | null; cidade: string | null };
-  servico: { codigo: string | null; nome: string | null; descricao: string };
-  competencia: string | null; valor: number; iss: { aliquota: number | null; valor: number | null; retido: boolean };
+  servico: { codigo: string | null; nome: string | null; nbs?: string | null; descricao: string };
+  competencia: string | null; valor: number; iss: { aliquota: number | null; valor: number | null; retido: boolean; noSimples?: boolean };
   retencoes: string; liquido: number; avisos: string[];
 }
 interface Servico { id: string; description: string; issTax?: number }
@@ -288,10 +288,10 @@ export default function NotasFiscais() {
               {linha('Nome', v.tomador.nome || '—')}{linha('CNPJ/CPF', docFmt(v.tomador.doc))}{linha('E-mail', v.tomador.email || '—')}
               {linha('Endereço', [v.tomador.endereco, v.tomador.bairro].filter(Boolean).join(' — ') || '—')}{linha('CEP / Cidade', `${v.tomador.cep || '—'} · ${v.tomador.cidade || '—'}`)}
               <h3 className="mt-3 font-semibold text-slate-600">Serviço</h3>
-              {linha('Código', `${v.servico.codigo || '—'} — ${v.servico.nome || ''}`)}{linha('Descrição', v.servico.descricao)}{linha('Serviços de', v.competencia || '—')}
+              {linha('Código de tributação', `${v.servico.codigo || '—'} — ${v.servico.nome || ''}`)}{linha('Código NBS', v.servico.nbs || '—')}{linha('Descrição', v.servico.descricao)}{linha('Serviços de', v.competencia || '—')}
               <h3 className="mt-3 font-semibold text-slate-600">Valores</h3>
               {linha('Valor do serviço', real(v.valor))}
-              {linha(`ISS (${v.iss.aliquota ?? '—'}%) — não retido`, real(v.iss.valor))}
+              {v.iss.noSimples ? linha('ISS', 'Apurado no Simples Nacional (DAS) — não retido') : linha(`ISS (${v.iss.aliquota ?? '—'}%) — não retido`, real(v.iss.valor))}
               {linha('Retenções', v.retencoes)}
               {linha('Valor líquido', real(v.liquido))}
               <div className="mt-4 flex justify-end gap-2">

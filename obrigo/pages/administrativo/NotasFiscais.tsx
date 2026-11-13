@@ -2,13 +2,13 @@
 // pela ferramenta de faturamento e cobranças, e emita a nota fiscal de serviço" — só clientes da ATUAN, automático.
 // Quem emite é o Asaas (módulo de Notas Fiscais da conta); a ligação com a prefeitura é configurada no painel do Asaas.
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { CheckCircle2, Eye, ExternalLink, FileText, Loader2, RefreshCw, Search, X } from 'lucide-react';
+import { CheckCircle2, Download, Eye, FileText, Loader2, RefreshCw, Search, X } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useToast } from '../../components/ui';
 import { erroMsg } from '../societario/modais';
 
 interface Config { ativo: boolean; aprovar: boolean; inicio: string | null; servico_id: string | null; servico_codigo: string | null; servico_nome: string | null; iss: number | null; descricao: string; observacoes: string | null; atualizado_por: string | null }
-interface Nota { asaas_payment_id: string; cliente: string | null; cliente_id?: string | null; empresaId?: string | null; competencia: string | null; valor: string | number | null; status: string; numero: string | null; pdf_url: string | null; erro: string | null; origem: string | null; criado_em: string }
+interface Nota { asaas_payment_id: string; cliente: string | null; cliente_id?: string | null; empresaId?: string | null; competencia: string | null; valor: string | number | null; status: string; numero: string | null; pdf_url: string | null; xml_url?: string | null; erro: string | null; origem: string | null; criado_em: string }
 interface SemNota { asaas_payment_id: string; cliente: string | null; cliente_id?: string | null; empresaId?: string | null; competencia: string | null; valor: string | number | null; pago_em: string | null }
 interface Dados { config: Config; notas: Nota[]; semNota: SemNota[]; podeConfigurar: boolean }
 interface Situacao { configurado: boolean; detalhes: Record<string, unknown>; erro?: string }
@@ -55,6 +55,7 @@ export default function NotasFiscais() {
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [prev, setPrev] = useState<{ id: string; dados: Previa } | null>(null);
   const [cad, setCad] = useState<Record<string, string | null> | null>(null);
+  const [comp, setComp] = useState('');  // 13/11/2026: filtro por competência (mês dos serviços, MM/AAAA)
 
   const carregar = useCallback(async () => {
     try { const r = await api.get<Dados>('/atuan/nfse'); setD(r); setCfg(r.config); setErro(null); }
@@ -125,6 +126,10 @@ export default function NotasFiscais() {
     : <span>{nome || '—'}</span>;
 
   const pode = !!d?.podeConfigurar;
+  const competencias = [...new Set([...(d?.notas ?? []), ...(d?.semNota ?? [])].map((x) => mesRef(x.competencia)).filter((x) => x !== '—'))]
+    .sort((a, b) => b.split('/').reverse().join('').localeCompare(a.split('/').reverse().join('')));
+  const notas = (d?.notas ?? []).filter((n) => !comp || mesRef(n.competencia) === comp);
+  const semNota = (d?.semNota ?? []).filter((n) => !comp || mesRef(n.competencia) === comp);
   const campo = 'w-full rounded border border-slate-300 px-2 py-1.5 text-[13px] disabled:bg-slate-50';
   return (
     <div className="-m-6 min-h-full space-y-3 bg-fundo p-5 text-[13px]">
@@ -203,12 +208,20 @@ export default function NotasFiscais() {
       </div>
 
       <div className="rounded border border-slate-200 bg-white p-4">
-        <h2 className="mb-2 font-semibold text-slate-700">Notas</h2>
-        {!d?.notas.length ? <p className="text-slate-400">Nenhuma nota ainda.</p> : (
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold text-slate-700">Notas</h2>
+          <label className="flex items-center gap-2 text-slate-600">Competência (serviços de):
+            <select value={comp} onChange={(e) => setComp(e.target.value)} className="rounded border border-slate-300 px-2 py-1 text-[13px]">
+              <option value="">Todas</option>
+              {competencias.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </label>
+        </div>
+        {!notas.length ? <p className="text-slate-400">{comp ? 'Nenhuma nota nesta competência.' : 'Nenhuma nota ainda.'}</p> : (
           <table className="w-full">
-            <thead><tr className="text-left text-[12px] text-slate-500"><th className="py-1">Cliente</th><th>Serviços de</th><th>Valor</th><th>Situação</th><th>Nº</th><th /></tr></thead>
+            <thead><tr className="text-left text-[12px] text-slate-500"><th className="py-1">Cliente</th><th>Serviços de</th><th>Valor</th><th>Situação</th><th>Nº</th><th /><th className="text-right">Nota fiscal</th></tr></thead>
             <tbody>
-              {d.notas.map((n) => {
+              {notas.map((n) => {
                 const [rot, cor] = STATUS[n.status] ?? [n.status, 'bg-slate-100 text-slate-600'];
                 return (
                   <tr key={n.asaas_payment_id} className="border-t border-slate-100 align-top">
@@ -216,12 +229,19 @@ export default function NotasFiscais() {
                     <td>{mesRef(n.competencia)}</td><td>{real(n.valor)}</td>
                     <td><span className={`${BADGE} ${cor}`}>{rot}</span></td><td>{n.numero || '—'}</td>
                     <td className="text-right">
-                      {n.pdf_url && <a href={n.pdf_url} target="_blank" rel="noreferrer" className="mr-2 inline-flex items-center gap-1 text-sky-700 hover:underline"><FileText size={13} /> PDF <ExternalLink size={11} /></a>}
                       {['PREVIA', 'ERROR', 'AGUARDANDO_CONFIG', 'CANCELED', 'DESCARTADA'].includes(n.status) && (
                         <button onClick={() => verPrevia(n.asaas_payment_id)} disabled={!!ocupado} className="inline-flex items-center gap-1 rounded bg-marca-600 px-2 py-0.5 font-medium text-white hover:opacity-90">
                           {ocupado === n.asaas_payment_id ? <Loader2 size={12} className="animate-spin" /> : <><Eye size={12} /> Ver prévia</>}
                         </button>
                       )}
+                    </td>
+                    <td className="whitespace-nowrap text-right">
+                      {n.pdf_url ? (
+                        <>
+                          <a href={n.pdf_url} target="_blank" rel="noreferrer" download className="inline-flex items-center gap-1 rounded bg-sky-600 px-2 py-0.5 font-medium text-white hover:opacity-90"><Download size={12} /> Baixar PDF</a>
+                          {n.xml_url && <a href={n.xml_url} target="_blank" rel="noreferrer" download className="ml-1 inline-flex items-center gap-1 rounded border border-slate-300 px-2 py-0.5 text-slate-600 hover:bg-slate-50"><FileText size={12} /> XML</a>}
+                        </>
+                      ) : <span className="text-[12px] text-slate-400">ainda não emitida</span>}
                     </td>
                   </tr>
                 );
@@ -234,11 +254,11 @@ export default function NotasFiscais() {
       <div className="rounded border border-slate-200 bg-white p-4">
         <h2 className="mb-1 font-semibold text-slate-700">Pagamentos recebidos sem nota</h2>
         <p className="mb-2 text-slate-500">Pagamentos de antes de ligar a emissão automática. Emita um a um se precisar.</p>
-        {!d?.semNota.length ? <p className="text-slate-400">Nenhum.</p> : (
+        {!semNota.length ? <p className="text-slate-400">Nenhum.</p> : (
           <table className="w-full">
             <thead><tr className="text-left text-[12px] text-slate-500"><th className="py-1">Cliente</th><th>Serviços de</th><th>Valor</th><th>Pago em</th><th /></tr></thead>
             <tbody>
-              {d.semNota.map((p) => (
+              {semNota.map((p) => (
                 <tr key={p.asaas_payment_id} className="border-t border-slate-100">
                   <td className="py-1.5"><Cliente nome={p.cliente} clienteId={p.cliente_id} /></td><td>{mesRef(p.competencia)}</td><td>{real(p.valor)}</td><td>{data(p.pago_em)}</td>
                   <td className="text-right">

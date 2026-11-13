@@ -647,6 +647,3 @@ export async function excluirServicoAvulso(leadId: string, id: string) {
   emitCrmChange()
   return { ok: true }
 }
-
-// 13/11/2026: usado pela nota fiscal automática (lib/nfse.ts)
-export { api as asaasApi }

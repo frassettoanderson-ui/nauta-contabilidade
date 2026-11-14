@@ -15,7 +15,7 @@ import {
   ArrowDownCircle, ArrowUpCircle, Repeat, CalendarCheck, Target, Percent, AlertTriangle, Receipt,
   ChevronRight, ChevronLeft, Menu, X, Home, User, HelpCircle, Power,
   Globe, List, Heart, CheckCircle, Folder, MessageSquare, UploadCloud, Tags, Bot, Download, HardDrive,
-  Smartphone, Star, ClipboardList, Link2, Lightbulb, Landmark, Store, BadgeCheck, ShieldAlert, Send, type LucideIcon,
+  Smartphone, Star, ClipboardList, Link2, Lightbulb, Landmark, Store, BadgeCheck, ShieldAlert, Send, PenLine, type LucideIcon,
 } from 'lucide-react'
 
 // Módulo Obrigô embutido (app/sistema/(painel)/obrigo/[[...slug]])
@@ -55,7 +55,7 @@ const NAV: NavItem[] = [
   // Nauta (14/11/2026): Onboarding e Empresas viraram UMA tela — "Empresas" abre a Lista (carteira) e o
   // botão Kanban (canto superior direito) mostra os cards do Onboarding; o item fica aceso nas duas.
   { label: 'Empresas', icon: Heart, href: `${OB}/empresas`, so: 'nauta', ativoEm: ['/sistema/onboarding'] },
-  { label: 'Geração de Contrato', icon: FileText, children: [
+  { label: 'Geração de Contrato', icon: FileText, so: 'atuan', children: [
     { label: 'Gerar Contrato',     href: '/sistema/contratos/gerar',     icon: FilePlus },
     { label: 'Em Andamento',       href: '/sistema/contratos/andamento', icon: FileClock },
     { label: 'Consultar Contrato', href: '/sistema/contratos/consultar', icon: FileSearch },
@@ -70,6 +70,14 @@ const NAV: NavItem[] = [
     { label: 'Conversão', href: '/sistema/relatorios/conversao', icon: TrendingUp },
     { label: 'Empresas', href: '/sistema/relatorios/empresas', icon: Building2 },
     { label: 'Links de cadastro', href: '/sistema/relatorios/links-cadastro', icon: Link2 },
+    // Nauta (14/11/2026): "Geração de Contrato" mora dentro de Relatórios, com o assinador (Holysign,
+    // substituto do Autentique — os contratos já saem por ele; aqui abre o painel dele em nova aba)
+    { label: 'Geração de Contrato', icon: FileText, so: 'nauta', children: [
+      { label: 'Gerar Contrato',     href: '/sistema/contratos/gerar',     icon: FilePlus },
+      { label: 'Em Andamento',       href: '/sistema/contratos/andamento', icon: FileClock },
+      { label: 'Consultar Contrato', href: '/sistema/contratos/consultar', icon: FileSearch },
+      { label: 'Assinador (Holysign)', href: 'https://holytechsolution.com.br/holysign/', icon: PenLine, external: true },
+    ] },
   ] },
   { label: 'Societário', icon: Landmark, href: `${OB}/societario`, children: [
     { label: 'Kanban', icon: LayoutGrid, href: `${OB}/societario` },

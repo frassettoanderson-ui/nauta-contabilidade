@@ -8,6 +8,8 @@ import { Check, FileText, Loader2, RefreshCw, X } from 'lucide-react';
 import { api, BASE, getAccessToken } from '../../lib/api';
 import { useToast } from '../../components/ui';
 import { erroMsg } from '../societario/modais';
+import { useAuth } from '../../lib/auth';
+import GuiasAprovar from './GuiasAprovar';
 
 interface Arquivo { i: number; nome: string; existe: boolean; tamanho?: number }
 interface Pedido {
@@ -22,7 +24,13 @@ const quando = (ts?: number) => (ts ? new Date(ts * 1000).toLocaleString('pt-BR'
 const tamanho = (b?: number) => (!b ? '' : b >= 1048576 ? `${(b / 1048576).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 const BADGE = 'inline-flex items-center rounded px-2 py-0.5 text-[11px] font-semibold';
 
+// 13/11/2026: Atuan segue com a fila do PC; os outros escritórios (Nauta) usam a fila do servidor (Guias para aprovar).
 export default function EntregasDocumentos() {
+  const { sessao } = useAuth();
+  return /atuan/i.test(sessao?.escritorio?.nome ?? '') ? <EntregasAtuan /> : <GuiasAprovar />;
+}
+
+function EntregasAtuan() {
   const toast = useToast();
   const [dados, setDados] = useState<Lista | null>(null);
   const [erro, setErro] = useState<string | null>(null);

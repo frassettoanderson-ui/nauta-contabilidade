@@ -1,0 +1,171 @@
+// Administrativo › Entregas de documentos para escritórios fora da Atuan (Nauta) — 13/11/2026.
+// Fluxo no servidor do Obrigô: a equipe solta o PDF na pasta "GUIAS A ENVIAR NAUTA" → o robô identifica empresa,
+// obrigação e competência → aparece aqui. "Aceitar e enviar" = baixa na lista de entregas + guia anexada +
+// envio pelo WhatsApp do escritório (Elliza no PC). PC desligado: fica "aguardando envio" e sai sozinho depois.
+// O que o robô não reconhecer vai para Robô › Revisão; confirmado lá, volta para cá.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Check, FileText, Loader2, RefreshCw, RotateCw, X } from 'lucide-react';
+import { api, BASE, getAccessToken } from '../../lib/api';
+import { useToast } from '../../components/ui';
+import { erroMsg } from '../societario/modais';
+
+type Status = 'AGUARDANDO_APROVACAO' | 'RECUSADO' | 'AGUARDANDO_ENVIO' | 'ENVIADO' | 'SEM_TELEFONE' | 'ERRO';
+interface Envio {
+  id: string; status: Status; obrigacaoNome: string; competenciaAno: number; competenciaMes: number; arquivoNome: string;
+  legenda?: string | null; erro?: string | null; tentativas: number; fones: string[]; createdAt: string; aprovadoEm?: string | null;
+  enviadoEm?: string | null; motivoRecusa?: string | null; empresa: { razaoSocial: string; nomeFantasia?: string | null; numero?: number | null };
+}
+interface Lista { itens: Envio[]; contagem: Partial<Record<Status, number>>; liberado?: boolean }
+
+const INTERVALO = 20000;
+const BADGE = 'inline-flex items-center rounded px-2 py-0.5 text-[11px] font-semibold';
+const comp = (e: Envio) => `${String(e.competenciaMes).padStart(2, '0')}/${e.competenciaAno}`;
+const quando = (s?: string | null) => (s ? new Date(s).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
+const nomeEmp = (e: Envio) => e.empresa.nomeFantasia || e.empresa.razaoSocial;
+const ROTULO: Record<Status, [string, string]> = {
+  AGUARDANDO_APROVACAO: ['Esperando aprovação', 'bg-amber-100 text-amber-700'],
+  AGUARDANDO_ENVIO: ['Aguardando envio', 'bg-sky-100 text-sky-700'],
+  ENVIADO: ['Enviado', 'bg-emerald-100 text-emerald-700'],
+  SEM_TELEFONE: ['Cliente sem WhatsApp', 'bg-red-100 text-red-700'],
+  ERRO: ['Falhou', 'bg-red-100 text-red-700'],
+  RECUSADO: ['Não enviado', 'bg-slate-200 text-slate-600'],
+};
+
+export default function GuiasAprovar() {
+  const toast = useToast();
+  const navigate = useNavigate();
+  const [dados, setDados] = useState<Lista | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState<string | null>(null);
+  const ocupadoRef = useRef(false);
+
+  const carregar = useCallback(async () => {
+    if (ocupadoRef.current) return;
+    try { setDados(await api.get<Lista>('/envios-documentos')); setErro(null); }
+    catch (e) { setErro(erroMsg(e)); }
+  }, []);
+  useEffect(() => { carregar(); const t = setInterval(carregar, INTERVALO); return () => clearInterval(t); }, [carregar]);
+
+  async function acao(e: Envio, tipo: 'aprovar' | 'recusar' | 'reenviar') {
+    if (tipo === 'recusar' && !confirm(`Não enviar ${e.obrigacaoNome} (${comp(e)}) de ${nomeEmp(e)}?\n\nO documento sai da fila, não vai ao cliente e a obrigação continua em aberto.`)) return;
+    ocupadoRef.current = true; setOcupado(e.id);
+    try {
+      if (tipo === 'reenviar') await api.post(`/envios-documentos/${e.id}/reenviar`, {});
+      else await api.post(`/envios-documentos/${e.id}/decidir`, { acao: tipo });
+      toast('ok', tipo === 'aprovar' ? 'Aceito: baixa feita e envio a caminho do cliente.' : tipo === 'recusar' ? 'Não será enviado.' : 'Vou tentar enviar de novo.');
+    } catch (err) { toast('erro', erroMsg(err)); }
+    finally { ocupadoRef.current = false; setOcupado(null); carregar(); }
+  }
+
+  // O PDF vem pela API (precisa do login): abre como blob numa aba nova
+  async function abrir(e: Envio) {
+    const aba = window.open('', '_blank');
+    try {
+      const r = await fetch(`${BASE}/envios-documentos/${e.id}/arquivo`, { headers: { Authorization: `Bearer ${getAccessToken()}` } });
+      if (!r.ok) throw new Error((await r.json().catch(() => null))?.error?.message || 'Não foi possível abrir o arquivo.');
+      const url = URL.createObjectURL(await r.blob());
+      if (aba) aba.location.href = url; else window.open(url, '_blank');
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (err) { aba?.close(); toast('erro', erroMsg(err)); }
+  }
+
+  const itens = dados?.itens ?? [];
+  const pend = itens.filter((e) => e.status === 'AGUARDANDO_APROVACAO');
+  const resto = itens.filter((e) => e.status !== 'AGUARDANDO_APROVACAO').slice(0, 60);
+  const problemas = (dados?.contagem.ERRO ?? 0) + (dados?.contagem.SEM_TELEFONE ?? 0);
+  const aguardandoEnvio = dados?.contagem.AGUARDANDO_ENVIO ?? 0;
+
+  return (
+    <div className="-m-6 min-h-full space-y-3 bg-fundo p-5 text-[13px]">
+      <div className="rounded border border-slate-200 bg-white p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-lg font-semibold text-slate-800">Entregas de documentos — guias para aprovar</h1>
+            <p className="text-slate-500">Solte os PDFs na pasta <b>GUIAS A ENVIAR NAUTA</b>. O robô identifica a empresa e a obrigação e traz para cá. Ao aceitar, a obrigação recebe baixa e a guia vai ao cliente pelo WhatsApp.</p>
+          </div>
+          <div className="flex gap-2">
+            <button onClick={() => navigate('/robo/revisao')} className="rounded border border-slate-300 bg-white px-3 py-1.5 text-slate-600 hover:bg-slate-50">Não reconhecidos (Revisão)</button>
+            <button onClick={carregar} className="flex items-center gap-2 rounded border border-slate-300 bg-white px-3 py-1.5 text-slate-600 hover:bg-slate-50"><RefreshCw size={14} /> Atualizar</button>
+          </div>
+        </div>
+        {dados && !dados.liberado && (
+          <div className="mt-3 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-amber-800">
+            🧪 <b>Modo teste:</b> ao aceitar, a obrigação recebe baixa normalmente, mas a guia vai <b>só para o seu WhatsApp</b> (com o aviso de para quem iria). <b>Nada é enviado aos clientes</b> até o envio ser liberado.
+          </div>
+        )}
+        <div className="mt-2 flex flex-wrap gap-2">
+          {erro ? <span className={`${BADGE} bg-red-100 text-red-700`}>{erro}</span>
+            : !dados ? <span className="text-slate-400">Carregando…</span>
+            : <>
+                {pend.length ? <span className={`${BADGE} bg-amber-100 text-amber-700`}>{pend.length} esperando aprovação</span>
+                  : <span className={`${BADGE} bg-emerald-100 text-emerald-700`}>Nada esperando aprovação</span>}
+                {aguardandoEnvio > 0 && <span className={`${BADGE} bg-sky-100 text-sky-700`}>{aguardandoEnvio} aguardando envio (o computador do escritório envia assim que estiver ligado)</span>}
+                {problemas > 0 && <span className={`${BADGE} bg-red-100 text-red-700`}>{problemas} com problema no envio</span>}
+              </>}
+        </div>
+      </div>
+
+      {pend.map((e) => (
+        <div key={e.id} className="rounded border border-slate-200 bg-white p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h3 className="font-semibold text-slate-800">{nomeEmp(e)}{e.empresa.numero ? <span className="ml-1 text-[12px] font-normal text-slate-400">#{e.empresa.numero}</span> : null}</h3>
+              <p className="text-slate-500"><b className="text-slate-700">{e.obrigacaoNome}</b> · competência {comp(e)} · chegou em {quando(e.createdAt)}</p>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <button onClick={() => acao(e, 'aprovar')} disabled={!!ocupado} className="flex items-center gap-1.5 rounded bg-status-ok px-3 py-1.5 font-medium text-white hover:bg-emerald-600 disabled:opacity-50">
+                {ocupado === e.id ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} {dados?.liberado ? 'Aceitar e enviar' : 'Aceitar (teste)'}
+              </button>
+              <button onClick={() => acao(e, 'recusar')} disabled={!!ocupado} className="flex items-center gap-1.5 rounded bg-status-danger px-3 py-1.5 font-medium text-white hover:bg-red-700 disabled:opacity-50"><X size={14} /> Não enviar</button>
+            </div>
+          </div>
+          <div className="mt-2">
+            <button onClick={() => abrir(e)} className="flex items-center gap-1.5 rounded border border-slate-300 bg-white px-2.5 py-1 text-slate-700 hover:bg-slate-50">
+              <FileText size={13} className="text-marca-500" /> {e.arquivoNome}
+            </button>
+          </div>
+        </div>
+      ))}
+
+      <div className="rounded border border-slate-200 bg-white">
+        <div className="border-b border-slate-200 px-4 py-3">
+          <h3 className="font-semibold text-slate-800">Já decididos</h3>
+          <p className="text-slate-500">Os últimos 60: enviados, aguardando envio, com problema ou não enviados.</p>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[760px]">
+            <thead><tr className="border-b border-slate-200 bg-slate-50 text-left text-[12px] font-semibold text-marca-600">
+              <th className="px-4 py-2">Empresa</th><th className="px-4 py-2">Documento</th><th className="px-4 py-2">Situação</th><th className="px-4 py-2">Quando</th><th className="px-4 py-2"></th>
+            </tr></thead>
+            <tbody className="divide-y divide-slate-100">
+              {!dados ? <tr><td colSpan={5} className="px-4 py-6 text-center text-slate-400">{erro ? '—' : 'Carregando…'}</td></tr>
+                : resto.length === 0 ? <tr><td colSpan={5} className="px-4 py-6 text-center text-slate-400">Nada decidido ainda.</td></tr>
+                : resto.map((e) => (
+                  <tr key={e.id}>
+                    <td className="px-4 py-2 text-slate-700">{nomeEmp(e)}</td>
+                    <td className="px-4 py-2 text-slate-600">
+                      <button onClick={() => abrir(e)} className="text-left hover:underline">{e.obrigacaoNome} · {comp(e)}</button>
+                    </td>
+                    <td className="px-4 py-2">
+                      <span className={`${BADGE} ${ROTULO[e.status][1]}`}>{ROTULO[e.status][0]}</span>
+                      {(e.status === 'ERRO' || e.status === 'SEM_TELEFONE' || (e.status === 'AGUARDANDO_ENVIO' && e.erro)) && <div className="mt-0.5 text-[11px] text-slate-500">{e.erro}</div>}
+                      {e.status === 'ENVIADO' && e.fones.length > 0 && <div className="mt-0.5 text-[11px] text-slate-500">para {e.fones.join(', ')}</div>}
+                      {e.status === 'ENVIADO' && e.erro && <div className="mt-0.5 text-[11px] font-semibold text-amber-700">{e.erro}</div>}
+                      {e.status === 'RECUSADO' && e.motivoRecusa && <div className="mt-0.5 text-[11px] text-slate-500">{e.motivoRecusa}</div>}
+                    </td>
+                    <td className="px-4 py-2 text-slate-500">{quando(e.enviadoEm || e.aprovadoEm || e.createdAt)}</td>
+                    <td className="px-4 py-2 text-right">
+                      {(e.status === 'ERRO' || e.status === 'SEM_TELEFONE' || e.status === 'AGUARDANDO_ENVIO') && (
+                        <button onClick={() => acao(e, 'reenviar')} disabled={!!ocupado} className="inline-flex items-center gap-1 rounded border border-slate-300 px-2 py-1 text-[12px] text-slate-600 hover:bg-slate-50 disabled:opacity-50"><RotateCw size={12} /> Tentar agora</button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}

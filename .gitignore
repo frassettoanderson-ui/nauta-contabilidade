@@ -39,3 +39,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# 13/11/2026 (seguranca): backups de .env e arquivos .bak nunca entram no git
+.env*
+!.env.example
+*.bak*
+test-login.js

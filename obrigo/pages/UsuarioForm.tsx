@@ -162,7 +162,8 @@ export default function UsuarioForm() {
         filtrosForcados: { departamentos: depIds, tags: tagIds },
       };
       if (novo) {
-        await api.post('/usuarios', { ...payload, email, senha: senha || '123' });
+        if (!senha || senha.length < 8) { toast('erro', 'Defina uma senha de pelo menos 8 caracteres para o novo usuario.'); return; } // 13/11/2026: nao usa mais senha padrao fixa
+        await api.post('/usuarios', { ...payload, email, senha });
       } else {
         await api.put(`/usuarios/${id}`, payload);
         if (senha) await api.put(`/usuarios/${id}/senha`, { novaSenha: senha });

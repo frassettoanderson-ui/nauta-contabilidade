@@ -83,10 +83,18 @@ async function migrarParaPixAutomatico(leadId: string) {
       [leadId, subId]
     )
     for (const row of pend.rows) {
-      try { await asaasApi(`/payments/${row.asaas_payment_id}`, { method: 'DELETE' }) } catch { /* já removida */ }
+      try { await asaasApi(`/payments/${row.asaas_payment_id}`, { method: 'DELETE' }) }
+      catch (e) { // 13/11/2026: só segue se o Asaas confirmar que não existe mais (senão viraria boleto + débito automático)
+        const pg = await asaasApi<{ deleted?: boolean }>(`/payments/${row.asaas_payment_id}`).catch(() => null)
+        if ((e as { status?: number })?.status !== 404 && !pg?.deleted) throw e
+      }
       await pool.query(`UPDATE financeiro_cobrancas SET status = 'DELETED', atualizado_em = now() WHERE asaas_payment_id = $1`, [row.asaas_payment_id])
     }
-    try { await asaasApi(`/subscriptions/${subId}`, { method: 'DELETE' }) } catch { /* já removida */ }
+    try { await asaasApi(`/subscriptions/${subId}`, { method: 'DELETE' }) }
+    catch (e) {
+      const s = await asaasApi<{ deleted?: boolean }>(`/subscriptions/${subId}`).catch(() => null)
+      if ((e as { status?: number })?.status !== 404 && !s?.deleted) throw e
+    }
   }
   await pool.query(`UPDATE leads SET asaas_subscription_id = NULL, pix_automatico_ativo = true WHERE id = $1`, [leadId])
 }
@@ -108,7 +116,11 @@ export async function processarEventoPixAuto(body: { event?: string; authorizati
       [authId, status, body.authorization?.startDate ?? null, JSON.stringify(body)]
     )
     if (status === 'ACTIVE') await migrarParaPixAutomatico(leadId)
-    if (['CANCELLED', 'EXPIRED', 'REFUSED'].includes(status)) {
+    // 13/11/2026: aviso de uma autorização antiga não religa o boleto se houver outra autorização ativa
+    const outraAtiva = (await pool.query(
+      `SELECT 1 FROM financeiro_pix_automatico WHERE lead_id = $1 AND asaas_auth_id <> $2 AND status = 'ACTIVE' LIMIT 1`, [leadId, authId]
+    )).rows[0]
+    if (['CANCELLED', 'EXPIRED', 'REFUSED'].includes(status) && !outraAtiva) {
       // volta para a cobrança normal (boleto/PIX) — recria a assinatura se não houver
       await pool.query(`UPDATE leads SET pix_automatico_ativo = false WHERE id = $1`, [leadId])
       const { sincronizarLead } = await import('./asaas')

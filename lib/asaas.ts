@@ -35,10 +35,13 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!res.ok) {
     const b = body as { errors?: { description?: string }[] } | null
     const msg = b?.errors?.[0]?.description || `Asaas HTTP ${res.status}`
-    throw new Error(msg)
+    throw Object.assign(new Error(msg), { status: res.status }) // 13/11/2026: status p/ distinguir "não existe" de falha momentânea
   }
   return body as T
 }
+// 13/11/2026: só "não existe" (404) autoriza recriar/considerar removido. Lentidão, 429 e 5xx NÃO —
+// antes qualquer erro recriava cliente/assinatura (boleto em dobro) ou marcava cancelamento que não aconteceu.
+const asaasNaoExiste = (e: unknown) => (e as { status?: number })?.status === 404
 
 const digits = (v: unknown) => String(v ?? '').replace(/\D/g, '')
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -70,7 +73,10 @@ async function dadosLead(leadId: string): Promise<LeadBilling> {
 // ── Customer ─────────────────────────────────────────────────────────────────
 async function ensureCustomer(d: LeadBilling): Promise<string> {
   if (d.asaas_customer_id) {
-    try { await api(`/customers/${d.asaas_customer_id}`); return d.asaas_customer_id } catch { /* recria abaixo */ }
+    try {
+      const c = await api<{ deleted?: boolean }>(`/customers/${d.asaas_customer_id}`)
+      if (!c?.deleted) return d.asaas_customer_id
+    } catch (e) { if (!asaasNaoExiste(e)) throw e /* falha momentânea: não cria outro cliente */ }
   }
   const found = await api<{ data: { id: string }[] }>(`/customers?externalReference=${encodeURIComponent(d.id)}&limit=1`)
   let id = found.data?.[0]?.id
@@ -131,7 +137,16 @@ async function ensureSubscription(d: LeadBilling, customerId: string): Promise<s
         }
         return s.id
       }
-    } catch { /* recria abaixo */ }
+    } catch (e) { if (!asaasNaoExiste(e)) throw e /* falha momentânea: não cria outra assinatura */ }
+  }
+  // Antes de criar, reaproveita uma assinatura ATIVA do mesmo lead que já exista no Asaas (evita boleto em dobro)
+  const ativa = await api<{ data: { id: string; status: string; deleted?: boolean }[] }>(
+    `/subscriptions?customer=${encodeURIComponent(customerId)}&externalReference=${encodeURIComponent(d.id)}&status=ACTIVE&limit=1`
+  )
+  const existente = ativa.data?.find(x => x.status === 'ACTIVE' && !x.deleted)
+  if (existente) {
+    await pool.query(`UPDATE leads SET asaas_subscription_id = $2 WHERE id = $1`, [d.id, existente.id])
+    return existente.id
   }
   const s = await api<{ id: string }>('/subscriptions', {
     method: 'POST',
@@ -264,7 +279,15 @@ export async function sincronizarLead(leadId: string) {
 export async function cancelarAssinatura(leadId: string) {
   const d = await dadosLead(leadId)
   if (d.asaas_subscription_id) {
-    try { await api(`/subscriptions/${d.asaas_subscription_id}`, { method: 'DELETE' }) } catch { /* já removida */ }
+    // 13/11/2026: só limpa o vínculo se o Asaas confirmar (removida ou inexistente); outro erro interrompe,
+    // senão o ERP achava que cancelou e o cliente seguia recebendo boleto.
+    try { await api(`/subscriptions/${d.asaas_subscription_id}`, { method: 'DELETE' }) }
+    catch (e) {
+      if (!asaasNaoExiste(e)) {
+        const s = await api<{ deleted?: boolean; status?: string }>(`/subscriptions/${d.asaas_subscription_id}`).catch(() => null)
+        if (!s?.deleted) throw e
+      }
+    }
     await pool.query(`UPDATE leads SET asaas_subscription_id = NULL WHERE id = $1`, [leadId])
   }
   return { ok: true }
@@ -536,7 +559,10 @@ export async function processarWebhook(body: { event?: string; payment?: AsaasPa
   // Pagamento sem assinatura de boleto e com Pix Automático (criado/ativo) → é o QR do
   // Pix Automático ou um débito recorrente: quita a competência em aberto mais antiga.
   let compOverride: string | undefined
-  if (!p.subscription) {
+  // 13/11/2026: cobrança já registrada (ex.: link de atraso de um mês antigo) mantém a competência gravada;
+  // o recálculo vale só para pagamento novo (QR do Pix Automático / débito recorrente).
+  const jaRegistrada = (await pool.query(`SELECT 1 FROM financeiro_cobrancas WHERE asaas_payment_id = $1 LIMIT 1`, [p.id])).rows[0]
+  if (!p.subscription && !jaRegistrada) {
     const pa = await pool.query(
       `SELECT 1 FROM financeiro_pix_automatico WHERE lead_id = $1 AND status IN ('CREATED','ACTIVE') LIMIT 1`, [lead.id]
     )

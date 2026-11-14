@@ -3,7 +3,7 @@
 // desenquadramento, opção deferida) com a data de efeito. Observação por empresa fica na ponte.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, RefreshCw, Search } from 'lucide-react';
-import { useAuth, temPermissao } from '../../lib/auth';
+import { useAuth, temPermissao, useEhNauta } from '../../lib/auth';
 import { useToast } from '../../components/ui';
 import { Botao, INP, erroMsg } from '../societario/modais';
 import { Anel } from '../societario/Kanban';
@@ -48,7 +48,9 @@ export default function EventosFuturos() {
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [busca, setBusca] = useState('');
   const [soEventos, setSoEventos] = useState(false);
-  const [ocultos, setOcultos] = useState<Grupo[]>(lerOcultos);
+  const [ocultosSalvos, setOcultos] = useState<Grupo[]>(lerOcultos);
+  const ehNauta = useEhNauta(); // Nauta: sem grupos de carteira — nada fica oculto
+  const ocultos = ehNauta ? [] : ocultosSalvos;
   const [ordem, setOrdem] = useState<{ k: Coluna; asc: boolean }>({ k: 'evento', asc: true }); // nasce por evento: o que urge primeiro
   const [estado, setEstado] = useState<{ html: React.ReactNode; tipo: 'andando' | 'pronto' | 'erro' | 'aviso' } | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -177,8 +179,8 @@ export default function EventosFuturos() {
         <div className="mb-2 flex flex-wrap items-center justify-center gap-2">
           <input className={`${INP} w-72`} placeholder="Nome da empresa ou CNPJ" value={busca} onChange={(e) => setBusca(e.target.value)} />
           <select className={`${INP} w-56`} value={soEventos ? '1' : ''} onChange={(e) => setSoEventos(e.target.value === '1')}><option value="">Todas as empresas</option><option value="1">Só quem tem evento futuro</option></select>
-          <span className="text-[12px] text-slate-500">Ocultar grupos:</span>
-          {GRUPOS_FILTRO.map((g) => (
+          {!ehNauta && <span className="text-[12px] text-slate-500">Ocultar grupos:</span>}
+          {!ehNauta && GRUPOS_FILTRO.map((g) => (
             <button key={g} onClick={() => alternarGrupo(g)} title={ocultos.includes(g) ? 'Oculto — clique para mostrar' : 'Clique para ocultar este grupo'}
               className={`rounded border px-2 py-1 text-[12px] ${ocultos.includes(g) ? 'border-slate-300 bg-slate-100 text-slate-400 line-through' : 'border-slate-300 bg-white text-slate-600'}`}>
               {ocultos.includes(g) ? '☑' : '☐'} {GRUPOS[g]} <span className="opacity-70">{lista.filter((e) => e.grupo === g).length}</span>
@@ -206,7 +208,7 @@ export default function EventosFuturos() {
                     className={`grid ${GRID} cursor-pointer items-center gap-2 border-b border-slate-100 px-2 py-1.5 ${on ? 'bg-orange-50' : 'hover:bg-slate-50'}`}>
                     <span className={`grid h-[18px] w-[18px] place-items-center rounded border text-[11px] ${on ? 'border-marca-500 text-marca-600' : 'border-slate-300'}`}>{on ? '✓' : ''}</span>
                     {/* CNPJ só com os números: é assim que se cola num portal ou numa planilha */}
-                    <span className="min-w-0"><span className="block font-medium leading-tight text-slate-700">{e.nome}</span><span className="block text-[11px] text-slate-400"><span className="select-all" title={fmtCnpj(e.cnpj)} onClick={(x) => x.stopPropagation()}>{e.cnpj}</span> · {GRUPOS[e.grupo]}</span></span>
+                    <span className="min-w-0"><span className="block font-medium leading-tight text-slate-700">{e.nome}</span><span className="block text-[11px] text-slate-400"><span className="select-all" title={fmtCnpj(e.cnpj)} onClick={(x) => x.stopPropagation()}>{e.cnpj}</span>{!ehNauta && <> · {GRUPOS[e.grupo]}</>}</span></span>
                     <span className="text-[12px]" title={l?.sit_simples || ''}>{l ? curtoSimples(l.sit_simples) || '—' : <span className="text-slate-400">—</span>}</span>
                     <span className="text-[12px]" title={l?.sit_simei || ''}>{l ? curtoSimei(l.sit_simei) || '—' : <span className="text-slate-400">—</span>}</span>
                     <span className="flex min-w-0 flex-col gap-0.5">

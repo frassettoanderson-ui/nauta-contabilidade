@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Copy, ExternalLink, Search, LayoutGrid, List as ListIcon } from 'lucide-react';
 import { api, ApiError } from '../../lib/api';
 import { Modal, useToast } from '../../components/ui';
+import { useEhNauta, ForaDaNauta } from '../../lib/auth';
 import {
   COR, ETAPAS, SERVICOS, NATUREZAS, SITUACOES, DEPENDE_DE, HONORARIO_SIT, FRENTES, TIPOS_CLIENTE, LINK_REGIN,
   socApi, mascaraCnpj, mascaraCpf, mascaraMoeda, moedaParaNumero, numeroParaMoeda, nomeCliente, rotuloNatureza,
@@ -122,9 +123,10 @@ export function NovoProcessoModal({ aberto, onFechar, onCriado, frentePadrao }: 
   const [busy, setBusy] = useState(false);
   const [modo, setModo] = useState<'nova' | 'existente'>('nova');
   const [existente, setExistente] = useState<EmpresaExistente | null>(null);
+  const ehNauta = useEhNauta(); // Nauta: carteira é sempre NAUTA (sem escolha)
   useEffect(() => {
-    if (aberto) { setModo('nova'); setExistente(null); setCnpj(''); setDados(null); setMsgCnpj(''); setF({ nome: '', carteira: frentePadrao && frentePadrao !== 'todas' ? frentePadrao : '', servico: '', cpf: '', senhaGov: '', observacao: '' }); }
-  }, [aberto, frentePadrao]);
+    if (aberto) { setModo('nova'); setExistente(null); setCnpj(''); setDados(null); setMsgCnpj(''); setF({ nome: '', carteira: ehNauta ? 'nauta' : frentePadrao && frentePadrao !== 'todas' ? frentePadrao : '', servico: '', cpf: '', senhaGov: '', observacao: '' }); }
+  }, [aberto, frentePadrao, ehNauta]);
   async function buscarCnpj() {
     const d = cnpj.replace(/\D/g, '');
     if (d.length !== 14) { setMsgCnpj('Digite um CNPJ com 14 dígitos.'); return; }
@@ -190,11 +192,11 @@ export function NovoProcessoModal({ aberto, onFechar, onCriado, frentePadrao }: 
         {modo === 'nova' && <Campo label="Nome da empresa *" className="col-span-2">
           <input className={INP} value={f.nome} autoFocus onChange={(e) => setF({ ...f, nome: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && criar()} />
         </Campo>}
-        <Campo label="Carteira *">
+        {!ehNauta && <Campo label="Carteira *">
           <select className={INP} value={f.carteira} onChange={(e) => setF({ ...f, carteira: e.target.value })}>
             <option value="">— escolher —</option>{FRENTES.map((x) => <option key={x.v} value={x.v}>{x.t}</option>)}
           </select>
-        </Campo>
+        </Campo>}
         <Campo label="Tipo de processo *">
           <select className={INP} value={f.servico} onChange={(e) => setF({ ...f, servico: e.target.value })}>
             <option value="">— escolher —</option>{SERVICOS.map((x) => <option key={x}>{x}</option>)}
@@ -292,11 +294,11 @@ export function FichaProcessoModal({ processoId, onFechar, onSalvo, podeOperar, 
                 <Campo label="CNPJ (fica no cadastro do cliente)">
                   <input className={INP} value={s('cnpj')} onChange={(e) => set('cnpj', mascaraCnpj(e.target.value))} placeholder="00.000.000/0000-00" />
                 </Campo>
-                <Campo label="Carteira (frente do processo)">
+                <ForaDaNauta><Campo label="Carteira (frente do processo)">
                   <select className={INP} value={s('grupo')} onChange={(e) => set('grupo', e.target.value)}>
                     <option value="">— segue a do cliente —</option>{FRENTES.map((x) => <option key={x.v} value={x.v}>{x.t}</option>)}
                   </select>
-                </Campo>
+                </Campo></ForaDaNauta>
                 <Campo label="Tipo de processo">
                   <select className={INP} value={s('servico')} onChange={(e) => set('servico', e.target.value)}>{SERVICOS.map((x) => <option key={x}>{x}</option>)}</select>
                 </Campo>
@@ -461,11 +463,12 @@ export function ConclusaoModal({ processo, onCancelar, onConcluido }: { processo
   const [baixa, setBaixa] = useState<boolean | null>(null);
   const [tipo, setTipo] = useState('digital');
   const [busy, setBusy] = useState(false);
+  const ehNauta = useEhNauta(); // Nauta: "é cliente" já conclui como NAUTA, sem perguntar o tipo
   useEffect(() => {
     if (!processo) return;
     setPasso(precisaCadastroEconomico(processo) ? 'cad' : 'carteira'); setBaixa(null);
-    setTipo(processo.empresa?.carteiraMei ? 'mei' : processo.empresa?.frente === 'nauta' ? 'nauta' : processo.empresa?.frente === 'esporadico' ? 'esporadico' : 'digital');
-  }, [processo]);
+    setTipo(ehNauta ? 'nauta' : processo.empresa?.carteiraMei ? 'mei' : processo.empresa?.frente === 'nauta' ? 'nauta' : processo.empresa?.frente === 'esporadico' ? 'esporadico' : 'digital');
+  }, [processo, ehNauta]);
   if (!processo) return null;
   const p = processo;
   async function finalizar(viraCliente: boolean) {
@@ -496,7 +499,7 @@ export function ConclusaoModal({ processo, onCancelar, onConcluido }: { processo
           <div className="flex flex-wrap justify-center gap-2">
             <Botao tipo="cancelar" onClick={onCancelar}>Cancelar</Botao>
             <Botao tipo="info" disabled={busy} onClick={() => finalizar(false)}>Não, só concluir</Botao>
-            <Botao tipo="salvar" onClick={() => setPasso('tipo')}>Sim, é cliente</Botao>
+            <Botao tipo="salvar" disabled={busy} onClick={() => (ehNauta ? finalizar(true) : setPasso('tipo'))}>Sim, é cliente</Botao>
           </div>
         </>
       )}

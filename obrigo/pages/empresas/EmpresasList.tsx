@@ -281,7 +281,7 @@ export default function EmpresasList() {
     { valor: 'inativos', label: 'Ocultar Ativas' },
     { valor: 'todos', label: 'Exibir Inativas' },
   ] as const).filter((o) => o.label.toLowerCase().includes(tq));
-  const optsContab = ([
+  const optsContab = (ehNauta ? [] : [
     { valor: 'atuan', label: 'Atuan' },
     { valor: 'nauta', label: 'Nauta Contabilidade' },
   ] as const).filter((o) => o.label.toLowerCase().includes(tq) || 'contabilidade'.includes(tq));

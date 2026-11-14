@@ -4,7 +4,7 @@
 // é NÃO CONSULTADA — que é diferente de "não é optante" (é aí que mora o erro caro).
 import { useMemo, useRef, useState } from 'react';
 import { Download, RefreshCw, Square } from 'lucide-react';
-import { useAuth, temPermissao } from '../../lib/auth';
+import { useAuth, temPermissao, useEhNauta } from '../../lib/auth';
 import { useToast, Modal } from '../../components/ui';
 import { Botao, INP, erroMsg } from '../societario/modais';
 import { Selo } from '../societario/Gestao';
@@ -41,6 +41,7 @@ export default function ConsultaOptantes() {
   const [busca, setBusca] = useState('');
   const [recorte, setRecorte] = useState<'todos' | Sit['chave']>('todos');
   const [cart, setCart] = useState<'todas' | Grupo>('todas');
+  const ehNauta = useEhNauta(); // Nauta: sem filtro de carteira
   const [rodada, setRodada] = useState<{ log: React.ReactNode[]; rodando: boolean; total: number } | null>(null);
   const parar = useRef(false);
 
@@ -124,9 +125,9 @@ export default function ConsultaOptantes() {
           <select className={`${INP} w-48`} value={recorte} onChange={(e) => setRecorte(e.target.value as typeof recorte)}>
             <option value="todos">Todas as situações</option><option value="optante">Optantes</option><option value="fora">Não optantes</option><option value="sem">Não consultados</option>
           </select>
-          <select className={`${INP} w-44`} value={cart} onChange={(e) => setCart(e.target.value as typeof cart)}>
+          {!ehNauta && <select className={`${INP} w-44`} value={cart} onChange={(e) => setCart(e.target.value as typeof cart)}>
             <option value="todas">Todas as carteiras</option><option value="nauta">NAUTA</option><option value="digital">ATUAN Digital</option><option value="mei">MEI</option>
-          </select>
+          </select>}
         </div>
         <div className="max-h-[560px] overflow-auto">
           <table className="w-full min-w-[900px] text-[13px]">

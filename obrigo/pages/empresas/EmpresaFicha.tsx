@@ -6,7 +6,7 @@ import {
   MessagesSquare, Network, Paperclip, Plus, Smartphone, History, Mail, Check, X, Printer, Loader2, DollarSign,
 } from 'lucide-react';
 import { api, ApiError, getAccessToken, BASE } from '../../lib/api';
-import { useAuth, temPermissao } from '../../lib/auth';
+import { useAuth, temPermissao, useEhNauta } from '../../lib/auth';
 import { Spinner, useToast, CampoSenha } from '../../components/ui';
 import type {
   EmpresaDetalhe, Tag, Departamento, UsuarioBasico, GrupoEmpresa, TarefaAgendada, Regime, Contato, Filial,
@@ -43,6 +43,7 @@ const SECOES: { key: SecaoKey; icon: typeof MapPin; titulo: string }[] = [
 export default function EmpresaFicha() {
   const { id = '' } = useParams();
   const { sessao } = useAuth();
+  const ehNauta = useEhNauta(); // Nauta: sem escolha de contabilidade (Atuan/Nauta)
   const toast = useToast();
   const navigate = useNavigate();
   const podeEditar = temPermissao(sessao, 'empresas_editar');
@@ -338,13 +339,13 @@ export default function EmpresaFicha() {
         <div><label className={LBL}>Em abertura?</label>
           <select className={INP} value={form.emAbertura ? 'sim' : 'nao'} disabled={!podeEditar} onChange={(e) => set('emAbertura', e.target.value === 'sim')}><option value="nao">Nao</option><option value="sim">Sim</option></select>
         </div>
-        <div><label className={LBL}>Contabilidade</label>
+        {!ehNauta && <div><label className={LBL}>Contabilidade</label>
           <select className={INP} value={form.contabilidade} disabled={!podeEditar} onChange={(e) => set('contabilidade', e.target.value)}>
             <option value="atuan">Atuan Digital</option>
             <option value="nauta">Nauta Contabilidade</option>
           </select>
           {form.contabilidade === 'nauta' && <p className="mt-1 text-[11px] text-status-warn">Fora da cobrança automática (controle manual).</p>}
-        </div>
+        </div>}
       </div>
 
       {/* Datas (exibir/ocultar pelo calendario em Ativa?) */}

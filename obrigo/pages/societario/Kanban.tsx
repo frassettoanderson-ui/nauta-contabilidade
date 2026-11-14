@@ -1,7 +1,7 @@
 // Societario › Kanban dos processos (tela inicial do modulo). Regras do painel da Atuan.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Pencil, Eye, EyeOff, Plus, Archive, ExternalLink } from 'lucide-react';
-import { useAuth, temPermissao } from '../../lib/auth';
+import { useAuth, temPermissao, useEhNauta } from '../../lib/auth';
 import { useToast } from '../../components/ui';
 import {
   COR, ETAPAS, CONCLUIDOS, FRENTES, LINK_REGIN, HONORARIO_SIT, socApi, semaforo, diasAte, nomeCliente, rotuloNatureza, idxEtapa,
@@ -12,6 +12,10 @@ import { NovoProcessoModal, FichaProcessoModal, ChecklistModal, ConfirmarAlterac
 
 export function SeletorFrente({ valor, onMudar }: { valor: string; onMudar: (v: string) => void }) {
   const ops = [{ v: 'todas', t: 'Todas' }, ...FRENTES];
+  // Nauta: sem escolha de carteira — mostra tudo (e desfaz uma escolha antiga guardada no navegador)
+  const ehNauta = useEhNauta();
+  useEffect(() => { if (ehNauta && valor !== 'todas') onMudar('todas'); }, [ehNauta, valor, onMudar]);
+  if (ehNauta) return null;
   return (
     <div className="inline-flex overflow-hidden rounded border border-slate-300 bg-white text-[12px]">
       {ops.map((o) => (

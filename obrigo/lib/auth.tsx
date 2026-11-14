@@ -137,3 +137,13 @@ export function useAuth() {
 export function temPermissao(sessao: SessaoAtual | null, flag: string): boolean {
   return !!sessao?.usuario.permissoes?.[flag as never];
 }
+
+// Nauta (14/11/2026): na Nauta não existe escolha de carteira (ATUAN Digital / NAUTA / Esporádico / MEI) —
+// tudo é Nauta. useEhNauta() diz se o escritório ativo é a Nauta; <ForaDaNauta> esconde o que só vale para a Atuan.
+export function useEhNauta(): boolean {
+  const { sessao } = useAuth();
+  return /nauta/i.test(sessao?.escritorio?.nome ?? '');
+}
+export function ForaDaNauta({ children }: { children: ReactNode }) {
+  return useEhNauta() ? null : <>{children}</>;
+}

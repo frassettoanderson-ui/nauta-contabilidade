@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Download, RefreshCw, Square, Trash2, RotateCcw, Upload } from 'lucide-react';
-import { useAuth, temPermissao } from '../../lib/auth';
+import { useAuth, temPermissao, useEhNauta } from '../../lib/auth';
 import { useToast } from '../../components/ui';
 import { Botao, INP, erroMsg } from '../societario/modais';
 import { Selo } from '../societario/Gestao';
@@ -112,6 +112,7 @@ export default function PuxarEcac() {
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [busca, setBusca] = useState('');
   const [filtro, setFiltro] = useState<'todos' | Grupo>('todos');
+  const ehNauta = useEhNauta(); // Nauta: sem filtro de carteira
   const [ordem, setOrdem] = useState<{ k: Coluna; asc: boolean }>({ k: 'nome', asc: true });
   const [estado, setEstado] = useState<{ html: React.ReactNode; tipo: 'andando' | 'pronto' | 'erro' | 'aviso' } | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -242,13 +243,13 @@ export default function PuxarEcac() {
         </div>
         <div className="mb-2 flex flex-wrap items-center justify-center gap-2">
           <input className={`${INP} w-80`} placeholder="Nome da empresa ou CNPJ" value={busca} onChange={(e) => setBusca(e.target.value)} />
-          <div className="flex overflow-hidden rounded border border-slate-300">
+          {!ehNauta && <div className="flex overflow-hidden rounded border border-slate-300">
             {ORDEM_GRUPOS.map((g) => (
               <button key={g} onClick={() => setFiltro(g)} className={`px-2.5 py-1.5 text-[12px] ${filtro === g ? 'bg-marca-500 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}>
                 {GRUPOS[g]} <span className="opacity-70">{contar(g)}</span>
               </button>
             ))}
-          </div>
+          </div>}
           <Botao tipo="neutro" onClick={() => setSel((s) => { const n = new Set(s); visiveis.forEach((e) => (todosOn ? n.delete(e.cnpj) : n.add(e.cnpj))); return n; })}>{todosOn ? 'Limpar seleção' : 'Selecionar todos'}</Botao>
         </div>
         {estado && <div className={`mb-2 rounded-lg px-3 py-2.5 ${corEstado[estado.tipo]}`}>{estado.html}</div>}
@@ -276,7 +277,7 @@ export default function PuxarEcac() {
                     <span className="min-w-0"><span className="block truncate font-medium text-slate-700">{e.nome}</span><span className="block text-[11px] text-slate-400">{fmtCnpj(e.cnpj)}</span></span>
                     <span title={dica} style={{ color: corData }}>{u ? <><span className="block">{soData(u.ms)}</span><span className="block text-[11px] opacity-80">{dias === 0 ? 'hoje' : `há ${dias} dia(s)`}</span></> : <><span className="block">nunca</span><span className="block text-[11px] opacity-80">sem relatório</span></>}</span>
                     <span className="text-[12px]" title="Situação cadastral do último relatório" style={{ color: !sit ? COR.neutro : sit === 'ATIVA' ? '#3f7a36' : '#b45309' }}>{sit || '—'}</span>
-                    <span><Selo cor={COR.neutro}>{GRUPOS[e.grupo]}</Selo></span>
+                    <span>{!ehNauta && <Selo cor={COR.neutro}>{GRUPOS[e.grupo]}</Selo>}</span>
                   </div>
                 );
               })}

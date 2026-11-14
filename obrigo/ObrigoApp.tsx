@@ -32,6 +32,7 @@ import DasDasnMei from './pages/mei/DasDasn';
 import DebitosMei from './pages/mei/Debitos';
 import DreMei from './pages/mei/Dre';
 import CalculadoraMei from './pages/mei/Calculadora';
+import BarraMei from './pages/mei/BarraMei';
 import EmpresasFiscal from './pages/fiscal/Empresas';
 import PuxarEcac from './pages/fiscal/Puxar';
 import EventosFuturos from './pages/fiscal/EventosFuturos';
@@ -192,12 +193,12 @@ function Rotas() {
         <Route path="fiscal/cliente" element={<PainelFiscalCliente />} />
         <Route path="fiscal/acessos" element={<AcessosEcac />} />
         <Route path="fiscal/optantes" element={<ConsultaOptantes />} />
-        <Route path="mei" element={<PainelMei />} />
-        <Route path="mei/lancamentos" element={<LancamentosMei />} />
-        <Route path="mei/das" element={<DasDasnMei />} />
-        <Route path="mei/debitos" element={<DebitosMei />} />
-        <Route path="mei/dre" element={<DreMei />} />
-        <Route path="mei/calculadora" element={<CalculadoraMei />} />
+        <Route path="mei" element={<BarraMei><PainelMei /></BarraMei>} />
+        <Route path="mei/lancamentos" element={<BarraMei><LancamentosMei /></BarraMei>} />
+        <Route path="mei/das" element={<BarraMei><DasDasnMei /></BarraMei>} />
+        <Route path="mei/debitos" element={<BarraMei><DebitosMei /></BarraMei>} />
+        <Route path="mei/dre" element={<BarraMei><DreMei /></BarraMei>} />
+        <Route path="mei/calculadora" element={<BarraMei><CalculadoraMei /></BarraMei>} />
         <Route path="processos" element={<Processos />} />
         <Route path="processos/novo" element={<ProcessoForm />} />
         <Route path="processos/matrizes" element={<Matrizes />} />

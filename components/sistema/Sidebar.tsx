@@ -100,7 +100,9 @@ const NAV: NavItem[] = [
     { label: 'Processos', icon: List, href: `${OB}/societario/processos` },
     { label: 'Formulário do cliente', icon: ClipboardList, href: `${OB}/societario/formularios` },
   ] },
-  { label: 'MEI', icon: Store, href: `${OB}/mei`, children: [
+  // Nauta (14/11/2026): MEI sem submenus — abre o Painel; as 6 ferramentas ficam numa barra no topo das telas (BarraMei)
+  { label: 'MEI', icon: Store, href: `${OB}/mei`, so: 'nauta' },
+  { label: 'MEI', icon: Store, href: `${OB}/mei`, so: 'atuan', children: [
     { label: 'Painel MEI', icon: LayoutDashboard, href: `${OB}/mei` },
     { label: 'Lançamentos', icon: FilePlus, href: `${OB}/mei/lancamentos` },
     { label: 'DAS e DASN', icon: CalendarCheck, href: `${OB}/mei/das` },

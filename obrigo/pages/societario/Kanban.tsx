@@ -118,6 +118,8 @@ export default function KanbanSocietario() {
 
   return (
     <div className="-m-6 min-h-full bg-fundo p-4 text-[13px]">
+      {/* Nauta: Kanban/Lista sempre no mesmo lugar (linha própria no topo, igual na Lista) */}
+      {ehNauta && <div className="mb-3 flex justify-end"><VisaoSocietario modo="kanban" /></div>}
       {/* topo */}
       <div className="mb-3 grid grid-cols-1 gap-3 rounded-lg p-4 text-white md:grid-cols-[auto_1fr_auto]" style={{ background: COR.marinho }}>
         <div className="flex items-center gap-3">
@@ -142,7 +144,6 @@ export default function KanbanSocietario() {
           ))}
         </div>
         <div className="flex flex-col items-end gap-2">
-          {ehNauta && <VisaoSocietario modo="kanban" />}
           <SeletorFrente valor={frente} onMudar={setFrente} />
           <div className="flex gap-2">
             {foraLista.length > 0 && <Botao tipo="neutro" onClick={() => setFora(true)}><Archive size={14} /> {foraLista.length} fora do quadro</Botao>}

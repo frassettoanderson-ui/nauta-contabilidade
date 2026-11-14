@@ -70,10 +70,11 @@ export default function ProcessosSocietario() {
 
   return (
     <div className="-m-6 min-h-full space-y-3 bg-fundo p-4 text-[13px]">
+      {/* Nauta: Kanban/Lista sempre no mesmo lugar (linha própria no topo, igual no Kanban) */}
+      {/nauta/i.test(sessao?.escritorio?.nome ?? '') && <div className="flex justify-end"><VisaoSocietario modo="lista" /></div>}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div><div className="text-base font-semibold text-slate-700">Processos societários</div><div className="text-[12px] text-slate-500">Controle do fluxo societário: abertura, alteração e baixa.</div></div>
         <div className="flex items-center gap-2">
-          {/nauta/i.test(sessao?.escritorio?.nome ?? '') && <VisaoSocietario modo="lista" />}
           <SeletorFrente valor={frente} onMudar={setFrente} />
           <Botao tipo="info" onClick={exportar}><Download size={14} /> Planilha</Botao>
           {podeOperar && <Botao tipo="novo" onClick={() => setNovo(true)}><Plus size={14} /> Novo processo</Botao>}

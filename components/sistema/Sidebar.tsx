@@ -47,7 +47,8 @@ type NavItem = NavLeaf | NavGroup
 
 const NAV: NavItem[] = [
   { label: 'Onboarding', href: '/sistema/onboarding', icon: Rocket, so: 'atuan' },
-  { label: 'Dashboard',  href: '/sistema', icon: LayoutDashboard },
+  // Nauta (14/11/2026): sem item Dashboard — o painel fica abaixo dos quadros do Onboarding (Empresas › Kanban)
+  { label: 'Dashboard',  href: '/sistema', icon: LayoutDashboard, so: 'atuan' },
   // "Empresas" (ex-Clientes): abre a lista do Obrigô. Cadastrar / atualizar pela Receita /
   // inativos ficam na própria lista (botões e filtro). Telas antigas do ERP seguem como fallback.
   { label: 'Empresas', icon: Heart, href: `${OB}/empresas`, so: 'atuan' },

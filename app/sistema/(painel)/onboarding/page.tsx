@@ -487,6 +487,13 @@ export default function OnboardingPage() {
         </>
       )}
 
+      {/* Nauta (14/11/2026): o Dashboard saiu do menu e fica aqui, abaixo dos quadros (mesmo painel, dados da Nauta) */}
+      {ehNauta && (
+        <div className="mt-8 overflow-hidden rounded-2xl" style={{ background: '#070B24', border: '1px solid var(--sys-border)', height: 'calc(100vh - 7rem)', minHeight: 560 }}>
+          <iframe src="/painel-tv.html" title="Dashboard" className="block w-full h-full border-0" />
+        </div>
+      )}
+
       {editId && <LeadModal leadId={editId} mode="edit" onClose={() => setEditId(null)} onChanged={load} />}
       {anotacoesLead && <AnotacoesModal leadId={anotacoesLead.id} nome={anotacoesLead.nome} onClose={() => setAnotacoesLead(null)} />}
       {paraSocietario && <SocietarioModal cliente={paraSocietario} onClose={() => setParaSocietario(null)} />}

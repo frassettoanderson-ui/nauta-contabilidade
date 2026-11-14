@@ -110,7 +110,9 @@ const NAV: NavItem[] = [
     { label: 'DRE', icon: BarChart3, href: `${OB}/mei/dre` },
     { label: 'Calculadora e guia', icon: Calculator, href: `${OB}/mei/calculadora` },
   ] },
-  { label: 'Alvarás / Regularização', icon: BadgeCheck, href: `${OB}/alvaras`, children: [
+  // Nauta (14/11/2026): Alvarás sem submenus — abre o Painel; as 5 ferramentas ficam numa barra no topo (BarraAlvaras)
+  { label: 'Alvarás / Regularização', icon: BadgeCheck, href: `${OB}/alvaras`, so: 'nauta' },
+  { label: 'Alvarás / Regularização', icon: BadgeCheck, href: `${OB}/alvaras`, so: 'atuan', children: [
     { label: 'Painel', icon: LayoutDashboard, href: `${OB}/alvaras` },
     { label: 'Vencimentos e renovações', icon: CalendarCheck, href: `${OB}/alvaras/vencimentos` },
     { label: 'Kanban de legalização', icon: LayoutGrid, href: `${OB}/alvaras/kanban` },

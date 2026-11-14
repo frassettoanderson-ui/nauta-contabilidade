@@ -26,6 +26,7 @@ import VencimentosAlvaras from './pages/alvaras/Vencimentos';
 import KanbanAlvaras from './pages/alvaras/KanbanAlv';
 import CalculadoraAlvaras from './pages/alvaras/Calculadora';
 import ReferenciasAlvaras from './pages/alvaras/Referencias';
+import BarraAlvaras from './pages/alvaras/BarraAlvaras';
 import PainelMei from './pages/mei/Painel';
 import LancamentosMei from './pages/mei/Lancamentos';
 import DasDasnMei from './pages/mei/DasDasn';
@@ -180,11 +181,11 @@ function Rotas() {
         <Route path="societario/gestao" element={<GestaoSocietario />} />
         <Route path="societario/processos" element={<ProcessosSocietario />} />
         <Route path="societario/formularios" element={<FormulariosSocietario />} />
-        <Route path="alvaras" element={<PainelAlvaras />} />
-        <Route path="alvaras/vencimentos" element={<VencimentosAlvaras />} />
-        <Route path="alvaras/kanban" element={<KanbanAlvaras />} />
-        <Route path="alvaras/calculadora" element={<CalculadoraAlvaras />} />
-        <Route path="alvaras/referencias" element={<ReferenciasAlvaras />} />
+        <Route path="alvaras" element={<BarraAlvaras><PainelAlvaras /></BarraAlvaras>} />
+        <Route path="alvaras/vencimentos" element={<BarraAlvaras><VencimentosAlvaras /></BarraAlvaras>} />
+        <Route path="alvaras/kanban" element={<BarraAlvaras><KanbanAlvaras /></BarraAlvaras>} />
+        <Route path="alvaras/calculadora" element={<BarraAlvaras><CalculadoraAlvaras /></BarraAlvaras>} />
+        <Route path="alvaras/referencias" element={<BarraAlvaras><ReferenciasAlvaras /></BarraAlvaras>} />
         <Route path="integracoes" element={<Integracoes />} />
         <Route path="fiscal" element={<Navigate to="/fiscal/empresas" replace />} />
         <Route path="fiscal/empresas" element={<EmpresasFiscal />} />

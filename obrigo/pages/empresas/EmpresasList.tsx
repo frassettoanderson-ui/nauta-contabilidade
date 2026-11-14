@@ -37,7 +37,9 @@ const CAMPO_ORDEM: Record<OrdenarCampo, keyof EmpresaLista> = {
 
 // Alternador Kanban/Lista da tela de Onboarding (botões com ícones, estilo do sistema).
 // Kanban = página de Onboarding (/sistema/onboarding); Lista = a lista de empresas em onboarding.
-export function VisaoToggle({ modo }: { modo: 'kanban' | 'lista' }) {
+// listaHref: na Nauta (14/11/2026) "Lista" = a carteira inteira (/sistema/obrigo/empresas) — Empresas e Onboarding
+// viraram uma tela só (menu "Empresas"); na Atuan segue a lista de empresas em onboarding.
+export function VisaoToggle({ modo, listaHref = '/sistema/obrigo/empresas?onboarding=1' }: { modo: 'kanban' | 'lista'; listaHref?: string }) {
   const base = 'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-semibold transition';
   const on = 'bg-marca-500 text-white';
   const off = 'bg-white text-slate-500 hover:bg-slate-100 border border-slate-300';
@@ -46,7 +48,7 @@ export function VisaoToggle({ modo }: { modo: 'kanban' | 'lista' }) {
       <a href="/sistema/onboarding" className={`${base} ${modo === 'kanban' ? on : off}`} title="Ver em Kanban">
         <LayoutGrid size={15} /> Kanban
       </a>
-      <a href="/sistema/obrigo/empresas?onboarding=1" className={`${base} ${modo === 'lista' ? on : off}`} title="Ver em lista">
+      <a href={listaHref} className={`${base} ${modo === 'lista' ? on : off}`} title="Ver em lista">
         <ListIcon size={15} /> Lista
       </a>
     </div>
@@ -55,6 +57,7 @@ export function VisaoToggle({ modo }: { modo: 'kanban' | 'lista' }) {
 
 export default function EmpresasList() {
   const { sessao } = useAuth();
+  const ehNauta = /nauta/i.test(sessao?.escritorio?.nome ?? '');
   const toast = useToast();
   const navigate = useNavigate();
   const podeEditar = temPermissao(sessao, 'empresas_editar');
@@ -304,6 +307,7 @@ export default function EmpresasList() {
         </div>
         {onboardingMode
           ? <VisaoToggle modo="lista" />
+          : ehNauta ? <VisaoToggle modo="lista" listaHref="/sistema/obrigo/empresas" />
           : <input className="w-48 rounded border border-slate-300 bg-white px-2 py-1 text-[12px]" placeholder="Central de ajuda" disabled />}
       </div>
 

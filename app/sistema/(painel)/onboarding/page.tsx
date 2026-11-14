@@ -38,8 +38,14 @@ export default function OnboardingPage() {
   useEffect(() => { try { const v = localStorage.getItem('onb_ordem'); if (v) setOrdemState(v) } catch { /* sem storage */ } }, [])
   const setOrdem = (v: string) => { setOrdemState(v); try { localStorage.setItem('onb_ordem', v) } catch { /* sem storage */ } }
   // Visão Kanban (cards) ou Lista (tabela própria do onboarding, mesmos clientes do board). Lembra a escolha.
+  // Nauta (14/11/2026): Onboarding + Empresas = uma tela só (menu "Empresas"). Aqui é o Kanban;
+  // o botão "Lista" leva à carteira do Obrigô. Na Atuan a tela segue como era (lista própria).
+  const ehNauta = /nauta/i.test((session?.user as unknown as { empresaAtiva?: { nome?: string } | null })?.empresaAtiva?.nome ?? '')
   const [vista, setVistaState] = useState<'kanban' | 'lista'>('kanban')
-  useEffect(() => { try { if (localStorage.getItem('onb_vista') === 'lista') setVistaState('lista') } catch { /* sem storage */ } }, [])
+  useEffect(() => {
+    if (ehNauta) { setVistaState('kanban'); return }
+    try { if (localStorage.getItem('onb_vista') === 'lista') setVistaState('lista') } catch { /* sem storage */ }
+  }, [ehNauta])
   const setVista = (v: 'kanban' | 'lista') => { setVistaState(v); try { localStorage.setItem('onb_vista', v) } catch { /* sem storage */ } }
   const progresso = (c: OnboardingCliente) => {
     const ck = checksEfetivos(c.checks, c.cadastro_completo)
@@ -172,7 +178,7 @@ export default function OnboardingPage() {
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-black text-white mb-1 flex items-center gap-2" style={{ letterSpacing: '-0.02em' }}>
-            <Rocket size={22} className="text-[color:var(--sys-accent)]" /> Onboarding
+            <Rocket size={22} className="text-[color:var(--sys-accent)]" /> {ehNauta ? 'Empresas — Onboarding' : 'Onboarding'}
           </h1>
           <p className="text-gray-500 text-sm mb-6">Clientes em processo. Marque os itens do seu setor conforme conclui.</p>
         </div>
@@ -197,7 +203,7 @@ export default function OnboardingPage() {
           <button onClick={() => setVista('kanban')} className={vista === 'kanban' ? BTN_ON : BTN_OFF} title="Ver em Kanban">
             <LayoutGrid size={15} /> Kanban
           </button>
-          <button onClick={() => setVista('lista')} className={vista === 'lista' ? BTN_ON : BTN_OFF} title="Ver em lista">
+          <button onClick={() => (ehNauta ? router.push('/sistema/obrigo/empresas') : setVista('lista'))} className={vista === 'lista' ? BTN_ON : BTN_OFF} title="Ver em lista">
             <ListIcon size={15} /> Lista
           </button>
         </div>

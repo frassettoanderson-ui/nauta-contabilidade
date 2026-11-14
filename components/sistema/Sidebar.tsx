@@ -39,7 +39,8 @@ const MVARS = {
 // so = item que só aparece num escritório (perfil ativo na barra de cima). Sem "so" = aparece nos dois.
 // 14/11/2026 (usuário): mudanças pedidas para a Nauta valem SÓ para a Nauta — a Atuan fica como estava.
 type Escopo = 'nauta' | 'atuan'
-interface NavLeaf { label: string; href: string; icon: LucideIcon; external?: boolean; so?: Escopo }
+// ativoEm = outras telas em que o item também fica aceso (ex.: Empresas da Nauta no Kanban do Onboarding)
+interface NavLeaf { label: string; href: string; icon: LucideIcon; external?: boolean; so?: Escopo; ativoEm?: string[] }
 // href num grupo = o próprio rótulo é clicável (abre a tela) e o flyout continua no hover
 interface NavGroup { label: string; icon: LucideIcon; children: NavItem[]; href?: string; so?: Escopo }
 type NavItem = NavLeaf | NavGroup
@@ -50,11 +51,9 @@ const NAV: NavItem[] = [
   // "Empresas" (ex-Clientes): abre a lista do Obrigô. Cadastrar / atualizar pela Receita /
   // inativos ficam na própria lista (botões e filtro). Telas antigas do ERP seguem como fallback.
   { label: 'Empresas', icon: Heart, href: `${OB}/empresas`, so: 'atuan' },
-  // Nauta (14/11/2026): Onboarding e Empresas juntos num item só, cada tela separada e inteira
-  { label: 'Empresas', icon: Heart, href: `${OB}/empresas`, so: 'nauta', children: [
-    { label: 'Onboarding', href: '/sistema/onboarding', icon: Rocket },
-    { label: 'Carteira',   href: `${OB}/empresas`, icon: Building2 },
-  ] },
+  // Nauta (14/11/2026): Onboarding e Empresas viraram UMA tela — "Empresas" abre a Lista (carteira) e o
+  // botão Kanban (canto superior direito) mostra os cards do Onboarding; o item fica aceso nas duas.
+  { label: 'Empresas', icon: Heart, href: `${OB}/empresas`, so: 'nauta', ativoEm: ['/sistema/onboarding'] },
   { label: 'Geração de Contrato', icon: FileText, children: [
     { label: 'Gerar Contrato',     href: '/sistema/contratos/gerar',     icon: FilePlus },
     { label: 'Em Andamento',       href: '/sistema/contratos/andamento', icon: FileClock },
@@ -213,8 +212,11 @@ export default function Sidebar({ email }: { email?: string | null }) {
 
   // Item ativo: caminho exato; nas telas do Obrigô (rotas internas como /empresas/123) vale o prefixo,
   // desde que nenhum outro item case exatamente.
+  const extrasAtivo = (href: string): string[] =>
+    NAVE.flatMap(function f(i: NavItem): NavLeaf[] { return isGroup(i) ? i.children.flatMap(f) : [i] })
+      .filter(l => l.href === href).flatMap(l => l.ativoEm ?? [])
   const ativo = (href: string) =>
-    pathname === href || (href.startsWith(OB) && href !== OB && pathname.startsWith(href + '/') && !todosHrefs.includes(pathname))
+    pathname === href || extrasAtivo(href).some(p => pathname === p || pathname.startsWith(p + '/')) || (href.startsWith(OB) && href !== OB && pathname.startsWith(href + '/') && !todosHrefs.includes(pathname))
   const grupoAtivo = (g: NavGroup): boolean => (!!g.href && ativo(g.href)) || g.children.some(c => (isGroup(c) ? grupoAtivo(c) : ativo(c.href)))
   // Um item de topo (ex.: Empresas) tem prioridade: se ele está ativo, nenhum grupo de topo
   // acende por conter a mesma tela (Acessórias também lista Empresas).

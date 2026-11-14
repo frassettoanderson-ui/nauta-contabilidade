@@ -1,7 +1,7 @@
 // Janelas do Societario: novo processo, ficha, checklist, confirmacao de alteracao, conclusao e "fora do quadro".
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, Copy, ExternalLink, Search } from 'lucide-react';
+import { Eye, EyeOff, Copy, ExternalLink, Search, LayoutGrid, List as ListIcon } from 'lucide-react';
 import { api, ApiError } from '../../lib/api';
 import { Modal, useToast } from '../../components/ui';
 import {
@@ -557,5 +557,24 @@ export function BotaoCopiar({ texto, rotulo = 'Copiado.' }: { texto: string; rot
     <button type="button" title="Copiar" data-sem-arrastar
       onClick={async (e) => { e.stopPropagation(); const ok = await copiar(texto); toast(ok ? 'ok' : 'erro', ok ? rotulo : 'Não consegui copiar — copie à mão.'); }}
       className="inline-flex items-center text-slate-400 hover:text-marca-600"><Copy size={12} /></button>
+  );
+}
+
+// Nauta (14/11/2026): Kanban e Processos viraram uma opção só ("Societário" no menu) — este alternador,
+// no canto superior direito das duas telas, troca entre o quadro (Kanban) e a lista (Processos).
+export function VisaoSocietario({ modo }: { modo: 'kanban' | 'lista' }) {
+  const navigate = useNavigate();
+  const base = 'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-semibold transition';
+  const on = 'bg-marca-500 text-white';
+  const off = 'bg-white text-slate-500 hover:bg-slate-100 border border-slate-300';
+  return (
+    <div className="flex items-center gap-1.5">
+      <button type="button" onClick={() => navigate('/societario')} className={`${base} ${modo === 'kanban' ? on : off}`} title="Ver em Kanban">
+        <LayoutGrid size={15} /> Kanban
+      </button>
+      <button type="button" onClick={() => navigate('/societario/processos')} className={`${base} ${modo === 'lista' ? on : off}`} title="Ver em lista">
+        <ListIcon size={15} /> Lista
+      </button>
+    </div>
   );
 }

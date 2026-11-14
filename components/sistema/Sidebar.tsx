@@ -91,7 +91,10 @@ const NAV: NavItem[] = [
     { label: 'Comissões', href: '/sistema/comercial/comissoes', icon: Percent },
   ] },
   { ...RELATORIOS, so: 'atuan' },
-  { label: 'Societário', icon: Landmark, href: `${OB}/societario`, children: [
+  // Nauta (14/11/2026): Societário sem submenus — abre o Kanban; Kanban/Lista (Processos) no canto superior
+  // direito da tela; "Gestão e Dashboard" e "Formulário do cliente" saíram do menu (telas intactas)
+  { label: 'Societário', icon: Landmark, href: `${OB}/societario`, so: 'nauta', ativoEm: [`${OB}/societario/processos`] },
+  { label: 'Societário', icon: Landmark, href: `${OB}/societario`, so: 'atuan', children: [
     { label: 'Kanban', icon: LayoutGrid, href: `${OB}/societario` },
     { label: 'Gestão e Dashboard', icon: BarChart3, href: `${OB}/societario/gestao` },
     { label: 'Processos', icon: List, href: `${OB}/societario/processos` },

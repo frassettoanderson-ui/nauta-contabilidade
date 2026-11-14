@@ -8,7 +8,7 @@ import {
   emSoneca, arquivado, voltaEm, travaMovimento, frenteSalva, salvarFrente, daFrente, mascaraMoeda, moedaParaNumero, numeroParaMoeda,
   mascaraCpf, type Processo,
 } from './comum';
-import { NovoProcessoModal, FichaProcessoModal, ChecklistModal, ConfirmarAlteracaoModal, ConclusaoModal, ForaDoQuadroModal, BotaoCopiar, Botao, erroMsg, INP } from './modais';
+import { NovoProcessoModal, FichaProcessoModal, ChecklistModal, ConfirmarAlteracaoModal, ConclusaoModal, ForaDoQuadroModal, BotaoCopiar, Botao, erroMsg, INP, VisaoSocietario } from './modais';
 
 export function SeletorFrente({ valor, onMudar }: { valor: string; onMudar: (v: string) => void }) {
   const ops = [{ v: 'todas', t: 'Todas' }, ...FRENTES];
@@ -47,6 +47,7 @@ export function useProcessos() {
 
 export default function KanbanSocietario() {
   const { sessao } = useAuth();
+  const ehNauta = /nauta/i.test(sessao?.escritorio?.nome ?? '');
   const podeOperar = temPermissao(sessao, 'societario_operar');
   const toast = useToast();
   const { lista, carregando, recarregar, trocar } = useProcessos();
@@ -137,6 +138,7 @@ export default function KanbanSocietario() {
           ))}
         </div>
         <div className="flex flex-col items-end gap-2">
+          {ehNauta && <VisaoSocietario modo="kanban" />}
           <SeletorFrente valor={frente} onMudar={setFrente} />
           <div className="flex gap-2">
             {foraLista.length > 0 && <Botao tipo="neutro" onClick={() => setFora(true)}><Archive size={14} /> {foraLista.length} fora do quadro</Botao>}

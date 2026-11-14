@@ -36,17 +36,25 @@ const MVARS = {
   fontFamily: "'Poppins', system-ui, sans-serif",
 } as unknown as React.CSSProperties
 
-interface NavLeaf { label: string; href: string; icon: LucideIcon; external?: boolean }
+// so = item que só aparece num escritório (perfil ativo na barra de cima). Sem "so" = aparece nos dois.
+// 14/11/2026 (usuário): mudanças pedidas para a Nauta valem SÓ para a Nauta — a Atuan fica como estava.
+type Escopo = 'nauta' | 'atuan'
+interface NavLeaf { label: string; href: string; icon: LucideIcon; external?: boolean; so?: Escopo }
 // href num grupo = o próprio rótulo é clicável (abre a tela) e o flyout continua no hover
-interface NavGroup { label: string; icon: LucideIcon; children: NavItem[]; href?: string }
+interface NavGroup { label: string; icon: LucideIcon; children: NavItem[]; href?: string; so?: Escopo }
 type NavItem = NavLeaf | NavGroup
 
 const NAV: NavItem[] = [
-  { label: 'Onboarding', href: '/sistema/onboarding', icon: Rocket },
+  { label: 'Onboarding', href: '/sistema/onboarding', icon: Rocket, so: 'atuan' },
   { label: 'Dashboard',  href: '/sistema', icon: LayoutDashboard },
   // "Empresas" (ex-Clientes): abre a lista do Obrigô. Cadastrar / atualizar pela Receita /
   // inativos ficam na própria lista (botões e filtro). Telas antigas do ERP seguem como fallback.
-  { label: 'Empresas', icon: Heart, href: `${OB}/empresas` },
+  { label: 'Empresas', icon: Heart, href: `${OB}/empresas`, so: 'atuan' },
+  // Nauta (14/11/2026): Onboarding e Empresas juntos num item só, cada tela separada e inteira
+  { label: 'Empresas', icon: Heart, href: `${OB}/empresas`, so: 'nauta', children: [
+    { label: 'Onboarding', href: '/sistema/onboarding', icon: Rocket },
+    { label: 'Carteira',   href: `${OB}/empresas`, icon: Building2 },
+  ] },
   { label: 'Geração de Contrato', icon: FileText, children: [
     { label: 'Gerar Contrato',     href: '/sistema/contratos/gerar',     icon: FilePlus },
     { label: 'Em Andamento',       href: '/sistema/contratos/andamento', icon: FileClock },
@@ -165,6 +173,13 @@ function filtrar(itens: NavItem[], perms: string[] | null): NavItem[] {
     .filter((i): i is NavItem => i !== null)
 }
 
+// Mantém só o que vale para o escritório ativo (sem perfil carregado = Atuan, como a barra de cima)
+function doEscritorio(itens: NavItem[], esc: Escopo): NavItem[] {
+  return itens
+    .filter(i => !i.so || i.so === esc)
+    .map(i => (isGroup(i) ? { ...i, children: doEscritorio(i.children, esc) } : i))
+}
+
 function leafHrefs(itens: NavItem[]): string[] {
   return itens.flatMap(i => (isGroup(i) ? leafHrefs(i.children) : [i.href]))
 }
@@ -188,11 +203,13 @@ export default function Sidebar({ email }: { email?: string | null }) {
   const pathname = usePathname()
   const router = useRouter()
   const { data: session } = useSession()
-  const su = session?.user as unknown as { role?: string; menuPerms?: string[] | null } | undefined
+  const su = session?.user as unknown as { role?: string; menuPerms?: string[] | null; empresaAtiva?: { nome?: string } | null } | undefined
   const perms = effectivePerms(su?.role ?? '', su?.menuPerms ?? null)
+  const esc: Escopo = /nauta/i.test(su?.empresaAtiva?.nome ?? '') ? 'nauta' : 'atuan'
+  const NAVE = doEscritorio(NAV, esc)
 
-  const nav = filtrar(NAV, perms)
-  const todosHrefs = leafHrefs(NAV)
+  const nav = filtrar(NAVE, perms)
+  const todosHrefs = leafHrefs(NAVE)
 
   // Item ativo: caminho exato; nas telas do Obrigô (rotas internas como /empresas/123) vale o prefixo,
   // desde que nenhum outro item case exatamente.
@@ -201,7 +218,7 @@ export default function Sidebar({ email }: { email?: string | null }) {
   const grupoAtivo = (g: NavGroup): boolean => (!!g.href && ativo(g.href)) || g.children.some(c => (isGroup(c) ? grupoAtivo(c) : ativo(c.href)))
   // Um item de topo (ex.: Empresas) tem prioridade: se ele está ativo, nenhum grupo de topo
   // acende por conter a mesma tela (Acessórias também lista Empresas).
-  const topoAtivo = NAV.some(i => !isGroup(i) && ativo(i.href))
+  const topoAtivo = NAVE.some(i => !isGroup(i) && ativo(i.href))
   const grupoTopoAtivo = (g: NavGroup): boolean => !topoAtivo && grupoAtivo(g)
 
   const [mobileOpen, setMobileOpen] = useState(false)

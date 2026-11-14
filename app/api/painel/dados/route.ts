@@ -12,13 +12,19 @@ export async function GET(req: NextRequest) {
   const token = req.nextUrl.searchParams.get('t') || req.nextUrl.searchParams.get('token') || ''
   const esperado = process.env.PAINEL_TV_TOKEN || ''
   const tokenOk = !!esperado && token === esperado
+  // 14/11/2026 (usuário): o Dashboard mostra o escritório em que a pessoa está — Nauta mostra Nauta,
+  // Atuan mostra Atuan. A TV (acesso por token, sem login) continua mostrando a Atuan, como antes.
+  let empresaId: string | null = null
   if (!tokenOk) {
     const session = await getServerSession(authOptions)
     if (!session) return NextResponse.json({ error: 'Token inválido' }, { status: 401 })
+    empresaId = (session.user as { empresaId?: string | null } | undefined)?.empresaId ?? null
   }
   try {
-    const emp = await pool.query(`SELECT id FROM empresas WHERE slug = 'atuan' LIMIT 1`)
-    const empresaId = emp.rows[0]?.id
+    if (!empresaId) {
+      const emp = await pool.query(`SELECT id FROM empresas WHERE slug = 'atuan' LIMIT 1`)
+      empresaId = emp.rows[0]?.id ?? null
+    }
     if (!empresaId) return NextResponse.json({ error: 'Empresa não encontrada' }, { status: 500 })
     const d = await getDashboard(empresaId)
     return NextResponse.json({

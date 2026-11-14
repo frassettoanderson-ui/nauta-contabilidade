@@ -45,6 +45,28 @@ interface NavLeaf { label: string; href: string; icon: LucideIcon; external?: bo
 interface NavGroup { label: string; icon: LucideIcon; children: NavItem[]; href?: string; so?: Escopo }
 type NavItem = NavLeaf | NavGroup
 
+const RELATORIOS: NavGroup =
+{ label: 'Relatórios', icon: BarChart3, children: [
+  { label: 'Conversão', href: '/sistema/relatorios/conversao', icon: TrendingUp },
+  { label: 'Empresas', href: '/sistema/relatorios/empresas', icon: Building2 },
+  { label: 'Links de cadastro', href: '/sistema/relatorios/links-cadastro', icon: Link2 },
+  // Nauta (14/11/2026): "Geração de Contrato" mora dentro de Relatórios, com o assinador (Holysign,
+  // substituto do Autentique — os contratos já saem por ele; aqui abre o painel dele em nova aba)
+  { label: 'Geração de Contrato', icon: FileText, so: 'nauta', children: [
+    { label: 'Gerar Contrato',     href: '/sistema/contratos/gerar',     icon: FilePlus },
+    { label: 'Em Andamento',       href: '/sistema/contratos/andamento', icon: FileClock },
+    { label: 'Consultar Contrato', href: '/sistema/contratos/consultar', icon: FileSearch },
+    { label: 'Assinador (Holysign)', href: 'https://holytechsolution.com.br/holysign/', icon: PenLine, external: true },
+  ] },
+] }
+
+const USUARIOS: NavGroup =
+{ label: 'Usuários', icon: UserCog, children: [
+  { label: 'Criar Usuário',      href: '/sistema/usuarios/criar', icon: UserPlus },
+  { label: 'Consultar',          href: '/sistema/usuarios/consultar', icon: Search },
+  { label: 'Histórico de chat',  href: '/sistema/usuarios/historico-chat', icon: MessageCircle },
+] }
+
 const NAV: NavItem[] = [
   { label: 'Onboarding', href: '/sistema/onboarding', icon: Rocket, so: 'atuan' },
   // Nauta (14/11/2026): sem item Dashboard — o painel fica abaixo dos quadros do Onboarding (Empresas › Kanban)
@@ -68,19 +90,7 @@ const NAV: NavItem[] = [
     { label: 'Cadastrar meta', href: '/sistema/comercial/meta', icon: Target },
     { label: 'Comissões', href: '/sistema/comercial/comissoes', icon: Percent },
   ] },
-  { label: 'Relatórios', icon: BarChart3, children: [
-    { label: 'Conversão', href: '/sistema/relatorios/conversao', icon: TrendingUp },
-    { label: 'Empresas', href: '/sistema/relatorios/empresas', icon: Building2 },
-    { label: 'Links de cadastro', href: '/sistema/relatorios/links-cadastro', icon: Link2 },
-    // Nauta (14/11/2026): "Geração de Contrato" mora dentro de Relatórios, com o assinador (Holysign,
-    // substituto do Autentique — os contratos já saem por ele; aqui abre o painel dele em nova aba)
-    { label: 'Geração de Contrato', icon: FileText, so: 'nauta', children: [
-      { label: 'Gerar Contrato',     href: '/sistema/contratos/gerar',     icon: FilePlus },
-      { label: 'Em Andamento',       href: '/sistema/contratos/andamento', icon: FileClock },
-      { label: 'Consultar Contrato', href: '/sistema/contratos/consultar', icon: FileSearch },
-      { label: 'Assinador (Holysign)', href: 'https://holytechsolution.com.br/holysign/', icon: PenLine, external: true },
-    ] },
-  ] },
+  { ...RELATORIOS, so: 'atuan' },
   { label: 'Societário', icon: Landmark, href: `${OB}/societario`, children: [
     { label: 'Kanban', icon: LayoutGrid, href: `${OB}/societario` },
     { label: 'Gestão e Dashboard', icon: BarChart3, href: `${OB}/societario/gestao` },
@@ -161,11 +171,13 @@ const NAV: NavItem[] = [
     { label: 'Metas e comissões', href: '/sistema/financeiro/metas-comissoes', icon: Target, so: 'nauta' },
   ] },
   { label: 'Sugestões', href: '/sistema/sugestoes', icon: Lightbulb },
-  { label: 'Configurações', href: '/sistema/configuracoes', icon: Settings },
-  { label: 'Usuários', icon: UserCog, children: [
-    { label: 'Criar Usuário',      href: '/sistema/usuarios/criar', icon: UserPlus },
-    { label: 'Consultar',          href: '/sistema/usuarios/consultar', icon: Search },
-    { label: 'Histórico de chat',  href: '/sistema/usuarios/historico-chat', icon: MessageCircle },
+  { label: 'Configurações', href: '/sistema/configuracoes', icon: Settings, so: 'atuan' },
+  { ...USUARIOS, so: 'atuan' },
+  // Nauta (14/11/2026): Relatórios e Usuários moram dentro de Configurações (o rótulo abre a tela de configurações)
+  { label: 'Configurações', icon: Settings, href: '/sistema/configuracoes', so: 'nauta', children: [
+    { label: 'Configurações gerais', href: '/sistema/configuracoes', icon: Settings },
+    RELATORIOS,
+    USUARIOS,
   ] },
 ]
 

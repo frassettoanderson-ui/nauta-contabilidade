@@ -145,8 +145,14 @@ export function effectivePerms(role: string, stored: string[] | null | undefined
 // Telas liberadas para todos os usuários, independente do cargo/permissões
 export const SEMPRE_VISIVEL = ['/sistema/sugestoes', '/sistema/obrigo/administrativo/entregas-documentos']
 
+// Telas que juntam outras (14/11/2026): liberadas para quem pode ver qualquer uma das telas de origem
+export const ALIAS_TELAS: Record<string, string[]> = {
+  '/sistema/financeiro/metas-comissoes': ['/sistema/comercial/meta', '/sistema/comercial/comissoes'],
+}
+
 export function podeVer(perms: string[] | null | undefined, href: string): boolean {
   if (perms == null || SEMPRE_VISIVEL.includes(href)) return true
+  if (ALIAS_TELAS[href]?.some(h => perms.includes(h))) return true
   return perms.includes(href)
 }
 
@@ -160,6 +166,7 @@ const SO_EXATO = new Set(['/sistema', '/sistema/obrigo'])
 export function rotaPermitida(pathname: string, perms: string[] | null | undefined): boolean {
   if (perms == null) return true
   const p = pathname.replace(/\/+$/, '') || '/'
+  if (ALIAS_TELAS[p]?.some(h => perms.includes(h))) return true
   if (ROTAS_LIVRES.some(r => p === r || p.startsWith(r + '/'))) return true
   if (perms.some(h => (SO_EXATO.has(h) ? p === h : p === h || p.startsWith(h + '/')))) return true
   // Índice de um grupo (ex.: /sistema/financeiro) quando há alguma subtela liberada

@@ -60,7 +60,9 @@ const NAV: NavItem[] = [
     { label: 'Em Andamento',       href: '/sistema/contratos/andamento', icon: FileClock },
     { label: 'Consultar Contrato', href: '/sistema/contratos/consultar', icon: FileSearch },
   ] },
-  { label: 'Comercial', icon: Briefcase, children: [
+  // Nauta (14/11/2026): Comercial sem submenus (abre o CRM); Leads saiu; meta + comissões foram p/ o Financeiro
+  { label: 'Comercial', icon: Briefcase, href: '/sistema/comercial/kanban', so: 'nauta' },
+  { label: 'Comercial', icon: Briefcase, so: 'atuan', children: [
     { label: 'CRM',   href: '/sistema/comercial/kanban', icon: LayoutGrid },
     { label: 'Leads', href: '/sistema/comercial/leads',  icon: Inbox },
     { label: 'Cadastrar meta', href: '/sistema/comercial/meta', icon: Target },
@@ -156,6 +158,7 @@ const NAV: NavItem[] = [
     { label: 'Lançar Despesa', href: '/sistema/financeiro/lancar-despesa',  icon: ArrowUpCircle },
     { label: 'Despesas Fixas', href: '/sistema/financeiro/despesas-fixas',  icon: Repeat },
     { label: 'Contas a Pagar', href: '/sistema/financeiro/contas-a-pagar', icon: Receipt },
+    { label: 'Metas e comissões', href: '/sistema/financeiro/metas-comissoes', icon: Target, so: 'nauta' },
   ] },
   { label: 'Sugestões', href: '/sistema/sugestoes', icon: Lightbulb },
   { label: 'Configurações', href: '/sistema/configuracoes', icon: Settings },

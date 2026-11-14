@@ -173,7 +173,7 @@ const NAV: NavItem[] = [
     { label: 'Contas a Pagar', href: '/sistema/financeiro/contas-a-pagar', icon: Receipt },
     { label: 'Metas e comissões', href: '/sistema/financeiro/metas-comissoes', icon: Target, so: 'nauta' },
   ] },
-  { label: 'Sugestões', href: '/sistema/sugestoes', icon: Lightbulb },
+  { label: 'Sugestões', href: '/sistema/sugestoes', icon: Lightbulb, so: 'atuan' },
   { label: 'Configurações', href: '/sistema/configuracoes', icon: Settings, so: 'atuan' },
   { ...USUARIOS, so: 'atuan' },
   // Nauta (14/11/2026): Relatórios e Usuários moram dentro de Configurações (o rótulo abre a tela de configurações)
@@ -181,6 +181,8 @@ const NAV: NavItem[] = [
     { label: 'Configurações gerais', href: '/sistema/configuracoes', icon: Settings },
     RELATORIOS,
     USUARIOS,
+    // Nauta (14/11/2026): Sugestões mora dentro de Configurações
+    { label: 'Sugestões', href: '/sistema/sugestoes', icon: Lightbulb },
   ] },
 ]
 

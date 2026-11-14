@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Download } from 'lucide-react';
-import { useAuth, temPermissao } from '../../lib/auth';
+import { useAuth, temPermissao, useEhNauta } from '../../lib/auth';
+import PainelNauta from './PainelNauta';
 import { Anel } from '../societario/Kanban';
 import { Selo } from '../societario/Gestao';
 import {
@@ -24,7 +25,12 @@ export function useAlvaras() {
   return { licencas, legalizacoes, empresas, carregando, recarregar, setLegalizacoes };
 }
 
+// Nauta (14/11/2026): painel reestruturado em PainelNauta.tsx; a Atuan segue com este.
 export default function PainelAlvaras() {
+  return useEhNauta() ? <PainelNauta /> : <PainelAtuan />;
+}
+
+function PainelAtuan() {
   const { sessao } = useAuth();
   const podeOperar = temPermissao(sessao, 'alvaras_operar');
   const navigate = useNavigate();

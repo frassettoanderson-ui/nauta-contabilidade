@@ -22,7 +22,8 @@ export default function VencimentosAlvaras() {
   const [filt, setFilt] = useState({ q: '', situacao: '', validade: '', inativas: false });
   const [ordem, setOrdem] = useState<{ col: Col; asc: boolean }>({ col: 'validade', asc: true });
   const ehNauta = useEhNauta(); // Nauta: filtro e pesquisa novos (FiltroVencimentos)
-  const [f2, setF2] = useState<FiltroV>(FILTRO_V_VAZIO);
+  // ?validade=venc|30|60|90|sem vem dos números do painel (Nauta)
+  const [f2, setF2] = useState<FiltroV>(() => ({ ...FILTRO_V_VAZIO, validade: new URLSearchParams(window.location.search).get('validade') ?? '' }));
 
   const ativas = licencas.filter((l) => !l.inativo);
   const vencidasN = ativas.filter((l) => (diasAte(l.validade) ?? 0) < 0 && l.validade).length;

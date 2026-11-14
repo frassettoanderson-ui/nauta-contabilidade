@@ -1,0 +1,231 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel de empresas</title>
+<!-- Painel da Nauta (14/11/2026): mesmo visual do painel da TV, mas fluido (preenche o espaço, sem faixas) e
+     só com QUANTIDADE de empresas — entra e sai — sem valores. Cartões clicáveis abrem a lista por trás do número.
+     Dados: /api/painel/empresas (escritório ativo do login; a carteira vem do Obrigô). -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#070B24; --surface:#0E1538; --surface2:#131B45;
+    --line:rgba(255,255,255,.07); --line2:rgba(255,255,255,.12);
+    --text:#EAF0FF; --muted:#8B93C4; --faint:#5B6398;
+    --blue:#3B82F6; --teal:#22D3EE; --green:#22C55E; --amber:#F5B82E; --red:#EF4444; --r:16px;
+  }
+  *{box-sizing:border-box; margin:0; padding:0}
+  html,body{height:100%; overflow:hidden; font-family:'Inter',system-ui,sans-serif; color:var(--text)}
+  body{
+    background:
+      radial-gradient(900px 500px at 88% -10%, rgba(59,130,246,.13), transparent 60%),
+      radial-gradient(900px 600px at 0% 115%, rgba(34,211,238,.08), transparent 60%),
+      linear-gradient(160deg,#070B24 0%,#0A1030 55%,#070B24 100%);
+    font-variant-numeric:tabular-nums;
+  }
+  #stage{height:100%; padding:18px 20px; display:grid; grid-template-rows:auto auto minmax(0,1fr); gap:14px}
+
+  header{display:flex; align-items:center; justify-content:space-between; gap:16px}
+  header h1{font-size:19px; font-weight:700; display:flex; align-items:center; gap:10px}
+  header h1 svg{width:22px; height:22px; stroke:var(--teal); fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round}
+  header .upd{font-size:12px; color:var(--muted); display:flex; align-items:center; gap:7px}
+  header .upd i{width:8px; height:8px; border-radius:50%; background:var(--green); box-shadow:0 0 10px var(--green)}
+
+  .kpis{display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px}
+  .kpi{--c:var(--blue); position:relative; overflow:hidden; border-radius:var(--r); text-align:left; font:inherit; color:inherit;
+    background:linear-gradient(180deg,rgba(19,27,69,.85),rgba(14,21,56,.7));
+    border:1.5px solid color-mix(in srgb,var(--c) 55%,transparent);
+    box-shadow:0 0 0 1px color-mix(in srgb,var(--c) 10%,transparent), 0 10px 30px rgba(0,0,0,.25), inset 0 0 40px color-mix(in srgb,var(--c) 6%,transparent);
+    padding:16px 18px; display:flex; align-items:center; gap:14px; transition:transform .15s, box-shadow .15s}
+  button.kpi{cursor:pointer}
+  button.kpi:hover{transform:translateY(-2px); box-shadow:0 0 0 1px color-mix(in srgb,var(--c) 35%,transparent), 0 14px 34px rgba(0,0,0,.35), inset 0 0 50px color-mix(in srgb,var(--c) 12%,transparent)}
+  .kpi.blue{--c:var(--blue)} .kpi.green{--c:var(--green)} .kpi.red{--c:var(--red)} .kpi.teal{--c:var(--teal)} .kpi.amber{--c:var(--amber)}
+  .kpi .ico{width:46px; height:46px; border-radius:50%; flex:0 0 auto; display:flex; align-items:center; justify-content:center;
+    background:color-mix(in srgb,var(--c) 16%,transparent); border:1px solid color-mix(in srgb,var(--c) 35%,transparent)}
+  .kpi .ico svg{width:22px; height:22px; stroke:var(--c); fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round}
+  .kpi .lab{font-size:13.5px; font-weight:600; color:#fff}
+  .kpi .val{font-size:34px; font-weight:800; line-height:1.05; margin-top:3px; letter-spacing:-.5px}
+  .kpi .trend{font-size:12px; font-weight:600; color:var(--c); margin-top:4px}
+  .kpi .chev{position:absolute; right:14px; top:12px; color:var(--muted); font-size:20px; line-height:1}
+  button.kpi:hover .chev{color:#fff}
+
+  .grid2{display:grid; grid-template-columns:minmax(0,2.2fr) minmax(0,1fr); gap:14px; min-height:0}
+  .card{background:linear-gradient(180deg,rgba(19,27,69,.6),rgba(14,21,56,.55)); border:1px solid var(--line2);
+    border-radius:var(--r); padding:16px 20px; display:flex; flex-direction:column; min-height:0; overflow:hidden; box-shadow:0 10px 30px rgba(0,0,0,.2)}
+  .ch{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:8px}
+  .ch .t{display:flex; align-items:center; gap:10px; font-size:17px; font-weight:700; color:#fff}
+  .ch .t svg{width:20px; height:20px; stroke:var(--teal); fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round}
+  .legend{display:flex; gap:14px; font-size:12.5px; color:var(--muted)}
+  .legend i{display:inline-block; width:11px; height:11px; border-radius:3px; margin-right:6px; vertical-align:-1px}
+  .chartwrap{flex:1; min-height:0; position:relative}
+  svg.plot{width:100%; height:100%; display:block; overflow:visible}
+  .barval{fill:#fff; font-size:12.5px; font-weight:700; text-anchor:middle}
+  .xlab{fill:var(--muted); font-size:12.5px; font-weight:500}
+  .gridline{stroke:rgba(255,255,255,.06); stroke-dasharray:4 5} .axis{stroke:rgba(255,255,255,.14)}
+
+  .rows{display:flex; flex-direction:column; flex:1; justify-content:space-evenly}
+  .sec{font-size:11px; letter-spacing:3px; text-transform:uppercase; color:var(--faint); margin:6px 0 2px}
+  .row{display:flex; align-items:center; justify-content:space-between; padding:9px 0; border-bottom:1px solid var(--line)}
+  .row:last-child{border-bottom:0}
+  .row .k{font-size:14.5px; color:var(--muted); font-weight:500}
+  .row .v{font-size:24px; font-weight:800; color:#fff}
+  .v.green{color:var(--green)} .v.red{color:var(--red)} .v.teal{color:var(--teal)}
+
+  /* lista ao clicar */
+  #ov{position:fixed; inset:0; background:rgba(3,6,20,.72); backdrop-filter:blur(3px); display:none; align-items:center; justify-content:center; z-index:10; padding:24px}
+  #ov.on{display:flex}
+  .modal{width:min(720px,100%); max-height:100%; display:flex; flex-direction:column; border-radius:18px; overflow:hidden;
+    background:linear-gradient(180deg,#131B45,#0E1538); border:1px solid var(--line2); box-shadow:0 30px 80px rgba(0,0,0,.5)}
+  .mh{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:16px 20px; border-bottom:1px solid var(--line2)}
+  .mh h2{font-size:17px; font-weight:700} .mh h2 span{color:var(--muted); font-weight:600; margin-left:6px}
+  .mh button{background:none; border:0; color:var(--muted); font-size:24px; cursor:pointer; line-height:1} .mh button:hover{color:#fff}
+  .busca{margin:12px 20px 4px; padding:9px 12px; border-radius:10px; border:1px solid var(--line2); background:rgba(255,255,255,.04); color:#fff; font:inherit; font-size:13.5px; outline:none}
+  .busca:focus{border-color:var(--teal)}
+  .lst{overflow:auto; padding:6px 20px 16px}
+  .it{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 0; border-bottom:1px solid var(--line)}
+  .it .n{font-size:14px; font-weight:600; color:#fff} .it .i{font-size:12px; color:var(--muted); margin-top:2px}
+  .it .e{font-size:12px; color:var(--teal); white-space:nowrap; text-align:right}
+  .vazio{padding:28px 0; text-align:center; color:var(--muted); font-size:14px}
+  .lst::-webkit-scrollbar{width:8px} .lst::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12); border-radius:8px}
+</style>
+
+<div id="stage">
+  <header>
+    <h1><svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 9h1M14 9h1M9 13h1M14 13h1M9 17h1M14 17h1"/></svg>Carteira de empresas</h1>
+    <div class="upd"><i></i><span id="upd">carregando…</span></div>
+  </header>
+
+  <div class="kpis">
+    <button class="kpi blue" data-lista="ativas" data-titulo="Empresas ativas">
+      <div class="ico"><svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V7l7-4 7 4v14"/><path d="M10 21v-5h4v5"/></svg></div>
+      <div><div class="lab">Empresas ativas</div><div class="val" id="k-ativas">0</div><div class="trend">na carteira hoje</div></div>
+      <div class="chev">›</div>
+    </button>
+    <button class="kpi green" data-lista="entradas" data-titulo="Entraram no mês">
+      <div class="ico"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+      <div><div class="lab">Entraram no mês</div><div class="val" id="k-ent">0</div><div class="trend" id="k-ent-t">—</div></div>
+      <div class="chev">›</div>
+    </button>
+    <button class="kpi red" data-lista="saidas" data-titulo="Saíram no mês">
+      <div class="ico"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></div>
+      <div><div class="lab">Saíram no mês</div><div class="val" id="k-sai">0</div><div class="trend" id="k-sai-t">—</div></div>
+      <div class="chev">›</div>
+    </button>
+    <div class="kpi teal">
+      <div class="ico"><svg viewBox="0 0 24 24"><path d="M22 7l-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/></svg></div>
+      <div><div class="lab">Saldo do mês</div><div class="val" id="k-saldo">0</div><div class="trend">entraram − saíram</div></div>
+    </div>
+    <button class="kpi amber" data-lista="onboarding" data-titulo="Em onboarding">
+      <div class="ico"><svg viewBox="0 0 24 24"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="M12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/></svg></div>
+      <div><div class="lab">Em onboarding</div><div class="val" id="k-onb">0</div><div class="trend">em processo</div></div>
+      <div class="chev">›</div>
+    </button>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <div class="ch">
+        <div class="t"><svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 15v-4M12 15V8M17 15v-7"/></svg>Entradas × saídas por mês</div>
+        <div class="legend"><span><i style="background:var(--green)"></i>Entraram</span><span><i style="background:var(--red)"></i>Saíram</span></div>
+      </div>
+      <div class="chartwrap"><svg class="plot" id="plot"></svg></div>
+    </div>
+    <div class="card">
+      <div class="ch"><div class="t"><svg viewBox="0 0 24 24"><path d="M12 2v20M2 12h20"/></svg>Resumo</div></div>
+      <div class="rows">
+        <div class="sec" id="s-mes">Este mês</div>
+        <div class="row"><span class="k">Entraram</span><span class="v green" id="r-ent">0</span></div>
+        <div class="row"><span class="k">Saíram</span><span class="v red" id="r-sai">0</span></div>
+        <div class="sec" id="s-ant">Mês anterior</div>
+        <div class="row"><span class="k">Entraram</span><span class="v green" id="r-ent-a">0</span></div>
+        <div class="row"><span class="k">Saíram</span><span class="v red" id="r-sai-a">0</span></div>
+        <div class="sec">Últimos 12 meses</div>
+        <div class="row"><span class="k">Saldo</span><span class="v teal" id="r-saldo-ano">0</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="ov"><div class="modal">
+  <div class="mh"><h2 id="m-t">—</h2><button id="m-x" title="Fechar">×</button></div>
+  <input class="busca" id="m-b" placeholder="Buscar empresa…">
+  <div class="lst" id="m-l"></div>
+</div></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const fmt=v=>Number(v||0).toLocaleString('pt-BR');
+const sinal=v=>(v>0?'+':'')+fmt(v);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let D=null;
+
+function drawChart(){
+  if(!D) return;
+  const ent=D.entradas||[], sai=D.saidas||[], n=Math.max(ent.length,1);
+  const svg=$('plot'), wrap=svg.parentElement;
+  const W=wrap.clientWidth||900, H=wrap.clientHeight||300, padL=10, padR=10, padT=24, padB=26;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  const iw=W-padL-padR, ih=H-padT-padB, max=Math.max(...ent,...sai,1)*1.15, slot=iw/n;
+  const bw=Math.max(6,Math.min(26,slot*.28)), base=padT+ih, y=v=>base-(v/max)*ih;
+  let s=`<line class="axis" x1="${padL}" y1="${base}" x2="${W-padR}" y2="${base}"/>`;
+  for(let g=1;g<=3;g++){const yy=base-(g/3)*ih; s+=`<line class="gridline" x1="${padL}" y1="${yy}" x2="${W-padR}" y2="${yy}"/>`;}
+  for(let i=0;i<n;i++){
+    const cx=padL+i*slot+slot/2, cur=i===n-1;
+    const bar=(x,v,cor)=>v>0?`<rect x="${x}" y="${y(v)}" width="${bw}" height="${base-y(v)}" rx="4" fill="${cor}" opacity="${cur?1:.75}"/><text class="barval" x="${x+bw/2}" y="${y(v)-6}">${fmt(v)}</text>`:'';
+    s+=bar(cx-bw-2,ent[i],'#22C55E')+bar(cx+2,sai[i],'#EF4444');
+    s+=`<text class="xlab" x="${cx}" y="${H-6}" text-anchor="middle" ${cur?'style="fill:#fff;font-weight:700"':''}>${String(D.meses[i]||'').toUpperCase()}</text>`;
+  }
+  svg.innerHTML=s;
+}
+
+function preencher(d){
+  D=d;
+  $('k-ativas').textContent=fmt(d.ativas);
+  $('k-ent').textContent=fmt(d.entradasMes); $('k-ent-t').textContent=`${fmt(d.entradasAnterior)} em ${d.mesAnterior}`;
+  $('k-sai').textContent=fmt(d.saidasMes); $('k-sai-t').textContent=`${fmt(d.saidasAnterior)} em ${d.mesAnterior}`;
+  $('k-saldo').textContent=sinal(d.saldoMes);
+  $('k-onb').textContent=fmt(d.emOnboarding);
+  $('s-mes').textContent=`Este mês (${d.mesAtual})`; $('s-ant').textContent=`Mês anterior (${d.mesAnterior})`;
+  $('r-ent').textContent=fmt(d.entradasMes); $('r-sai').textContent=fmt(d.saidasMes);
+  $('r-ent-a').textContent=fmt(d.entradasAnterior); $('r-sai-a').textContent=fmt(d.saidasAnterior);
+  $('r-saldo-ano').textContent=sinal(d.entradasAno-d.saidasAno);
+  $('upd').textContent='atualizado às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+  drawChart();
+}
+
+async function carregar(){
+  try{
+    const r=await fetch('/api/painel/empresas',{cache:'no-store'});
+    if(!r.ok) throw new Error();
+    preencher(await r.json());
+  }catch{ $('upd').textContent='não consegui atualizar agora'; }
+}
+
+// Clique num cartão → lista das empresas por trás do número
+let itens=[];
+function desenharLista(){
+  const q=$('m-b').value.trim().toLowerCase();
+  const f=q?itens.filter(x=>(x.nome+' '+(x.info||'')).toLowerCase().includes(q)):itens;
+  $('m-l').innerHTML=f.length?f.map(x=>`<div class="it"><div><div class="n">${esc(x.nome)}</div>${x.info?`<div class="i">${esc(x.info)}</div>`:''}</div>${x.extra?`<div class="e">${esc(x.extra)}</div>`:''}</div>`).join('')
+    :`<div class="vazio">${itens.length?'Nenhuma empresa com essa busca.':'Nenhuma empresa aqui.'}</div>`;
+}
+async function abrir(lista,titulo){
+  $('m-t').innerHTML=esc(titulo); $('m-b').value=''; itens=[];
+  $('m-l').innerHTML='<div class="vazio">Carregando…</div>'; $('ov').classList.add('on');
+  try{
+    const r=await fetch('/api/painel/empresas?lista='+encodeURIComponent(lista),{cache:'no-store'});
+    if(!r.ok) throw new Error();
+    itens=(await r.json()).itens||[];
+    $('m-t').innerHTML=`${esc(titulo)}<span>${fmt(itens.length)}</span>`;
+    desenharLista(); $('m-b').focus();
+  }catch{ $('m-l').innerHTML='<div class="vazio">Não consegui carregar a lista.</div>'; }
+}
+document.querySelectorAll('button.kpi').forEach(b=>b.addEventListener('click',()=>abrir(b.dataset.lista,b.dataset.titulo)));
+$('m-b').addEventListener('input',desenharLista);
+const fechar=()=>$('ov').classList.remove('on');
+$('m-x').addEventListener('click',fechar);
+$('ov').addEventListener('click',e=>{ if(e.target.id==='ov') fechar(); });
+addEventListener('keydown',e=>{ if(e.key==='Escape') fechar(); });
+addEventListener('resize',drawChart);
+carregar(); setInterval(carregar,5*60000);
+</script>

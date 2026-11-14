@@ -11,8 +11,6 @@ import { useRealtime } from '@/components/sistema/useRealtime'
 import AnotacoesModal from '@/components/sistema/AnotacoesModal'
 import LeadModal from '@/components/sistema/LeadModal'
 import LinkAvulsoModal from '@/components/sistema/LinkAvulsoModal'
-import ResumoEscritorio from '@/components/sistema/ResumoEscritorio'
-
 const catLabel = (slug: string | null) =>
   ONBOARDING_CATEGORIAS.find(c => c.slug === slug)?.label ?? '—'
 
@@ -489,7 +487,11 @@ export default function OnboardingPage() {
       )}
 
       {/* Nauta (14/11/2026): o Dashboard saiu do menu e fica aqui, abaixo dos quadros (mesmo painel, dados da Nauta) */}
-      {ehNauta && <ResumoEscritorio />}
+      {ehNauta && (
+        <div className="mt-8 overflow-hidden rounded-2xl" style={{ height: 'calc(100vh - 6rem)', minHeight: 600, boxShadow: '0 10px 30px rgba(15,23,42,.12)' }}>
+          <iframe src="/painel-empresas.html" title="Painel de empresas" className="block w-full h-full border-0" />
+        </div>
+      )}
 
       {editId && <LeadModal leadId={editId} mode="edit" onClose={() => setEditId(null)} onChanged={load} />}
       {anotacoesLead && <AnotacoesModal leadId={anotacoesLead.id} nome={anotacoesLead.nome} onClose={() => setAnotacoesLead(null)} />}

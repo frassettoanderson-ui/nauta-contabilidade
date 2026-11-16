@@ -31,16 +31,16 @@ const ehMei = (n: Nec | null) => n?.v === 'Abrir MEI'
 // Anexo simples (comprovante de endereço): só guarda o arquivo, não lê dados
 function ArquivoUpload({ titulo, info, enviando, onFile, dica }: { titulo: string; info: string | null; enviando: boolean; onFile: (f: File) => void; dica: string }) {
   return (
-    <div className="sm:col-span-2 rounded-xl p-3" style={{ background: info ? 'rgba(34,197,94,0.08)' : 'rgba(11,188,212,0.08)', border: `1px dashed ${info ? 'rgba(34,197,94,0.5)' : 'rgba(11,188,212,0.5)'}` }}>
-      <p className="text-xs font-bold text-white mb-1">{titulo} <span className="text-red-400">*</span></p>
-      <p className="text-[11px] text-gray-400 mb-2">{dica}</p>
-      <label className="inline-flex items-center gap-2 h-9 px-3 rounded-lg text-xs font-bold text-white cursor-pointer" style={{ background: info ? '#16a34a' : '#0BBCD4' }}>
+    <div className="sm:col-span-2 rounded-xl p-3" style={{ background: info ? '#f0fdf4' : '#fff7f0', border: `1px dashed ${info ? '#86efac' : '#f6b37f'}` }}>
+      <p className="text-xs font-bold mb-1" style={{ color: MARINHO }}>{titulo} <span style={{ color: '#dc2626' }}>*</span></p>
+      <p className="text-[11px] mb-2" style={{ color: '#64748b' }}>{dica}</p>
+      <label className="inline-flex items-center gap-2 h-9 px-3 rounded-lg text-xs font-bold cursor-pointer" style={{ background: info ? '#16a34a' : LARANJA, color: '#fff' }}>
         {enviando ? <Loader2 size={14} className="animate-spin" /> : info ? <Check size={14} /> : <Upload size={14} />}
         {enviando ? 'Enviando…' : info ? 'Enviado — trocar' : 'Anexar arquivo'}
         <input type="file" accept="image/*,application/pdf" className="hidden" disabled={enviando}
           onChange={e => { const f = e.target.files?.[0]; if (f) onFile(f); e.target.value = '' }} />
       </label>
-      {info && <p className="text-[11px] text-gray-400 mt-1.5">{info}</p>}
+      {info && <p className="text-[11px] mt-1.5" style={{ color: '#64748b' }}>{info}</p>}
     </div>
   )
 }
@@ -55,10 +55,19 @@ function makeCEPFill(setter: (k: string, v: unknown) => void, prefix: string) {
 
 // IMPORTANTE: definir fora do componente — se ficar dentro do render, o React
 // remonta a subárvore a cada tecla e o input perde o foco após 1 caractere.
-function Secao({ titulo, children }: { titulo: string; children: React.ReactNode }) {
+// 16/11/2026 (usuário: "está muito preto"): visual do Obrigô da Nauta — fundo claro, cartões brancos, marinho e laranja
+const MARINHO = '#0e2240', LARANJA = '#F47920'
+// fora do componente (senão remonta a cada tecla e o campo perde o foco). .sys-theme = tema claro das telas internas
+function Pagina({ children }: { children: React.ReactNode }) {
+  return <div className="sys-theme min-h-screen" style={{ background: '#f3f5f9' }}>{children}</div>
+}
+function Secao({ titulo, subtitulo, children }: { titulo: string; subtitulo?: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-2xl p-5 mb-4" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
-      <h2 className="text-sm font-black text-[#0BBCD4] uppercase tracking-wider mb-4">{titulo}</h2>
+    <div className="rounded-xl p-5 mb-4 bg-white" style={{ border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(15,23,42,0.06)' }}>
+      <div className="mb-4 pl-3" style={{ borderLeft: `3px solid ${LARANJA}` }}>
+        <h2 className="text-[15px] font-bold" style={{ color: MARINHO }}>{titulo}</h2>
+        {subtitulo && <p className="text-xs mt-0.5" style={{ color: '#64748b' }}>{subtitulo}</p>}
+      </div>
       {children}
     </div>
   )
@@ -71,10 +80,10 @@ type CnhInfo = { nome: string; lida: boolean }
 
 function CnhUpload({ titulo, info, enviando, onFile, dica }: { titulo: string; info: CnhInfo | null; enviando: boolean; onFile: (f: File) => void; dica?: string }) {
   return (
-    <div className="sm:col-span-2 rounded-xl p-3" style={{ background: info ? 'rgba(34,197,94,0.08)' : 'rgba(11,188,212,0.08)', border: `1px dashed ${info ? 'rgba(34,197,94,0.5)' : 'rgba(11,188,212,0.5)'}` }}>
-      <p className="text-xs font-bold text-white mb-1">{titulo} <span className="text-red-400">*</span></p>
-      <p className="text-[11px] text-gray-400 mb-2">{dica ?? 'Foto nítida (frente e verso, aberta) ou PDF da CNH digital. RG, CPF, nascimento e filiação saem dela — não precisa digitar.'}</p>
-      <label className="inline-flex items-center gap-2 h-9 px-3 rounded-lg text-xs font-bold text-white cursor-pointer" style={{ background: info ? '#16a34a' : '#0BBCD4' }}>
+    <div className="sm:col-span-2 rounded-xl p-3" style={{ background: info ? '#f0fdf4' : '#fff7f0', border: `1px dashed ${info ? '#86efac' : '#f6b37f'}` }}>
+      <p className="text-xs font-bold mb-1" style={{ color: MARINHO }}>{titulo} <span style={{ color: '#dc2626' }}>*</span></p>
+      <p className="text-[11px] mb-2" style={{ color: '#64748b' }}>{dica ??'Foto nítida (frente e verso, aberta) ou PDF da CNH digital. RG, CPF, nascimento e filiação saem dela — não precisa digitar.'}</p>
+      <label className="inline-flex items-center gap-2 h-9 px-3 rounded-lg text-xs font-bold cursor-pointer" style={{ background: info ? '#16a34a' : LARANJA, color: '#fff' }}>
         {enviando ? <Loader2 size={14} className="animate-spin" /> : info ? <Check size={14} /> : <Upload size={14} />}
         {enviando ? 'Enviando…' : info ? 'Documento enviado — trocar' : 'Anexar documento'}
         <input type="file" accept="image/*,application/pdf" className="hidden" disabled={enviando}
@@ -189,7 +198,7 @@ export default function FichaPublica({ api }: { api: string }) {
     if (!nec) return
     if (ehMei(nec)) {
       const falta = [!cnh[0] && 'anexar o documento com foto', !String(cli.cli_nome_completo ?? '').trim() && 'o nome completo',
-        !String(cli.cli_endereco ?? '').trim() && 'o endereço', !String(emp.emp_atividade ?? '').trim() && 'as atividades que vai prestar', !String(emp.emp_capital_social ?? '').trim() && 'o capital social',
+        !String(emp.emp_endereco ?? '').trim() && 'o endereço da empresa', !String(emp.emp_atividade ?? '').trim() && 'as atividades que vai prestar', !String(emp.emp_capital_social ?? '').trim() && 'o capital social', !String(emp.emp_telefone ?? '').trim() && 'o telefone', !String(emp.emp_email ?? '').trim() && 'o e-mail',
         !comp && 'anexar o comprovante de endereço', !senhaGov.trim() && 'a senha do gov.br'].filter(Boolean)
       if (falta.length) { alert(`Falta: ${falta.join(', ')}.`); return }
     }
@@ -216,82 +225,86 @@ export default function FichaPublica({ api }: { api: string }) {
     else alert('Erro ao enviar. Tente novamente.')
   }
 
-  if (loading) return <div className="min-h-screen flex items-center justify-center" style={{ background: '#0a0918' }}><Loader2 size={28} className="animate-spin text-[#0BBCD4]" /></div>
+  // 16/11/2026: telas no visual do Obrigô da Nauta (claro). .sys-theme = mesmo tema das telas internas (campos claros)
+  if (loading) return <Pagina><div className="min-h-screen flex items-center justify-center"><Loader2 size={28} className="animate-spin" style={{ color: LARANJA }} /></div></Pagina>
 
   if (erro) return (
-    <div className="min-h-screen flex items-center justify-center p-6" style={{ background: '#0a0918' }}>
-      <div className="text-center"><AlertCircle size={32} className="text-red-400 mx-auto mb-3" /><p className="text-white">{erro}</p></div>
-    </div>
+    <Pagina><div className="min-h-screen flex items-center justify-center p-6">
+      <div className="text-center"><AlertCircle size={32} className="mx-auto mb-3" style={{ color: '#dc2626' }} /><p style={{ color: MARINHO }}>{erro}</p></div>
+    </div></Pagina>
   )
 
   if (enviado) return (
-    <div className="min-h-screen flex items-center justify-center p-6" style={{ background: '#0a0918' }}>
-      <div className="text-center max-w-sm">
-        <div className="w-14 h-14 rounded-2xl flex items-center justify-center mx-auto mb-4" style={{ background: 'rgba(34,197,94,0.15)' }}><Check size={26} className="text-[#22c55e]" /></div>
-        <h1 className="text-xl font-black text-white mb-2">Cadastro enviado!</h1>
-        <p className="text-gray-400 text-sm">Obrigado. A Nauta Contabilidade recebeu seus dados.</p>
+    <Pagina><div className="min-h-screen flex items-center justify-center p-6">
+      <div className="text-center max-w-sm rounded-2xl bg-white p-8" style={{ border: '1px solid #e2e8f0', boxShadow: '0 4px 16px rgba(15,23,42,0.08)' }}>
+        <div className="w-14 h-14 rounded-2xl flex items-center justify-center mx-auto mb-4" style={{ background: '#dcfce7' }}><Check size={26} style={{ color: '#16a34a' }} /></div>
+        <h1 className="text-xl font-bold mb-2" style={{ color: MARINHO }}>Cadastro enviado!</h1>
+        <p className="text-sm" style={{ color: '#64748b' }}>Obrigado. A Nauta Contabilidade recebeu seus dados.</p>
       </div>
-    </div>
+    </div></Pagina>
+  )
+
+  const BOTAO_ENVIAR = (
+    <button onClick={enviar} disabled={saving}
+      className="w-full h-12 font-bold rounded-xl flex items-center justify-center gap-2 disabled:opacity-60 mt-2 transition hover:brightness-95"
+      style={{ background: LARANJA, color: '#fff', boxShadow: '0 4px 12px rgba(244,121,32,0.35)' }}>
+      {saving ? <Loader2 size={18} className="animate-spin" /> : 'Enviar cadastro'}
+    </button>
   )
 
   return (
-    <div className="min-h-screen py-8 px-4" style={{ background: '#0a0918' }}>
-      <div className="max-w-2xl mx-auto">
-        <div className="flex flex-col items-center mb-8">
+    <Pagina>
+      <div className="px-4 pt-8 pb-16" style={{ background: MARINHO }}>
+        <div className="max-w-2xl mx-auto flex flex-col items-center">
           <Image src="/logo-branca.png" alt="Nauta" width={150} height={45} className="h-10 w-auto object-contain mb-3" priority />
-          <h1 className="text-xl font-black text-white text-center">Ficha de cadastro</h1>
-          <p className="text-gray-500 text-sm text-center mt-1">Preencha seus dados abaixo. Leva poucos minutos.</p>
+          <h1 className="text-xl font-bold text-center" style={{ color: '#fff' }}>Ficha de cadastro</h1>
+          <p className="text-sm text-center mt-1" style={{ color: '#aebed6' }}>Preencha seus dados abaixo. Leva poucos minutos.</p>
+          {/* 16/11/2026: o serviço vem do link (a equipe escolhe) — o cliente só vê, não troca */}
+          {nec && nec.v !== 'Outro' && (
+            <span className="mt-3 rounded-full px-4 py-1 text-sm font-semibold" style={{ background: LARANJA, color: '#fff' }}>{nec.titulo}</span>
+          )}
         </div>
+      </div>
+      <div className="max-w-2xl mx-auto px-4 -mt-10 pb-10">
 
-        {/* 16/11/2026: o serviço vem do link (a equipe escolhe) — o cliente só vê, não troca */}
-        {nec && nec.v !== 'Outro' && (
-          <div className="rounded-xl px-4 py-3 mb-4 text-center" style={{ background: 'rgba(11,188,212,0.10)', border: '1px solid rgba(11,188,212,0.35)' }}>
-            <span className="text-[11px] uppercase tracking-wider text-gray-400">Cadastro para</span>
-            <span className="block text-base font-black text-white">{nec.titulo}</span>
-          </div>
-        )}
-
-        {/* 16/11/2026 (usuário): Abrir MEI pede SÓ: nome completo, endereço, documento com foto, atividades,
-            comprovante de endereço e senha gov.br */}
+        {/* 16/11/2026 (usuário): Abrir MEI — primeiro os documentos do empresário, depois o cadastro da empresa */}
         {ehMei(nec) && <>
-        <Secao titulo="Seus dados">
+        <Secao titulo="Documentos do empresário" subtitulo="Anexe primeiro: os dados pessoais saem do documento.">
           <div className="grid sm:grid-cols-2 gap-3">
             <CnhUpload titulo="Documento com foto (CNH ou RG)" info={cnh[0] ?? null} enviando={cnhEnv === 0} onFile={f => enviarCnh(0, f)}
               dica="Foto nítida (frente e verso) ou PDF do documento. CPF e demais dados saem dele — não precisa digitar." />
+            <ArquivoUpload titulo="Comprovante de endereço do empresário" info={comp} enviando={compEnv} onFile={enviarComprovante}
+              dica="Conta de luz, água, telefone ou internet recente (foto ou PDF)." />
             <div className="sm:col-span-2">
-              <SmartField label="Nome completo" type="nome" value={(cli.cli_nome_completo as string) || ''} onChange={v => setCliK('cli_nome_completo', v)} />
+              <SmartField label="Nome completo do empresário" type="nome" value={(cli.cli_nome_completo as string) || ''} onChange={v => setCliK('cli_nome_completo', v)} />
             </div>
           </div>
         </Secao>
-        <Secao titulo="Seu endereço">
-          <div className="grid sm:grid-cols-2 gap-3">
-            {CLI_FIELDS.filter(([k]) => ['cli_cep', 'cli_endereco', 'cli_bairro', 'cli_cidade_estado'].includes(k)).map(([k, label, type]) => (
-              <SmartField key={k} label={label} type={type} value={(cli[k] as string) || ''} onChange={v => setCliK(k, v)}
-                onCEPFill={type === 'cep' ? makeCEPFill(setCliK, 'cli_') : undefined} />
+        <Secao titulo="Cadastro da empresa" subtitulo="Dados do MEI que vamos abrir.">
+          <p className="text-xs font-bold mb-2" style={{ color: MARINHO }}>Endereço da empresa</p>
+          <div className="grid sm:grid-cols-2 gap-3 mb-5">
+            {EMP_FIELDS.filter(([k]) => ['emp_cep', 'emp_endereco', 'emp_bairro', 'emp_cidade_estado'].includes(k)).map(([k, label, type]) => (
+              <SmartField key={k} label={label} type={type} value={(emp[k] as string) || ''} onChange={v => setEmpK(k, v)}
+                onCEPFill={type === 'cep' ? makeCEPFill(setEmpK, 'emp_') : undefined} />
             ))}
-            <ArquivoUpload titulo="Comprovante de endereço" info={comp} enviando={compEnv} onFile={enviarComprovante}
-              dica="Conta de luz, água, telefone ou internet recente (foto ou PDF)." />
           </div>
-        </Secao>
-        <Secao titulo="Atividades">
-          <label className="block text-xs font-semibold text-gray-400 mb-1.5">Quais atividades você vai prestar? <span className="text-red-400">*</span></label>
-          <textarea value={(emp.emp_atividade as string) || ''} onChange={e => setEmpK('emp_atividade', e.target.value)} rows={4}
+          <label className="block text-xs font-bold mb-1.5" style={{ color: MARINHO }}>Atividades que vai prestar <span style={{ color: '#dc2626' }}>*</span></label>
+          <textarea value={(emp.emp_atividade as string) || ''} onChange={e => setEmpK('emp_atividade', e.target.value)} rows={3}
             placeholder="Ex.: manicure e pedicure; venda de cosméticos; design de sobrancelhas"
-            className="w-full rounded-xl p-3 text-sm text-white placeholder-gray-600 outline-none"
-            style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.10)' }} />
-          <div className="mt-3 sm:w-1/2">
+            className="w-full rounded-lg p-3 text-sm outline-none mb-4"
+            style={{ background: '#fff', border: '1px solid #cbd5e1', color: '#1e293b' }} />
+          <div className="grid sm:grid-cols-2 gap-3">
             <SmartField label="Capital social (R$)" type="dinheiro" value={(emp.emp_capital_social as string) || ''} onChange={v => setEmpK('emp_capital_social', v)} />
+            <SmartField label="Telefone" type="phone" value={(emp.emp_telefone as string) || ''} onChange={v => setEmpK('emp_telefone', v)} />
+            <div className="sm:col-span-2">
+              <SmartField label="E-mail" type="text" value={(emp.emp_email as string) || ''} onChange={v => setEmpK('emp_email', v)} />
+            </div>
           </div>
         </Secao>
-        <Secao titulo="Acesso gov.br">
-          <p className="text-xs text-gray-400 mb-3">Sua senha do gov.br é guardada com segurança e fica visível apenas para a coordenação do escritório. Não aparece no cadastro.</p>
+        <Secao titulo="Acesso gov.br" subtitulo="Guardada com segurança — só a coordenação do escritório vê. Não aparece no cadastro.">
           <SmartField label="Senha do gov.br" type="text" value={senhaGov} onChange={v => setSenhaGov(v as string)} />
         </Secao>
-        <button onClick={enviar} disabled={saving}
-          className="w-full h-12 font-bold text-white rounded-xl flex items-center justify-center gap-2 disabled:opacity-60 mt-2"
-          style={{ background: 'linear-gradient(135deg, #0BBCD4, #0999ae)' }}>
-          {saving ? <Loader2 size={18} className="animate-spin" /> : 'Enviar cadastro'}
-        </button>
+        {BOTAO_ENVIAR}
         </>}
 
         {nec && !ehMei(nec) && <>
@@ -327,7 +340,7 @@ export default function FichaPublica({ api }: { api: string }) {
               <div className="flex gap-2">
                 {[['Sim', true], ['Não', false]].map(([l, val]) => (
                   <button key={String(l)} type="button" onClick={() => setEmpK('emp_usa_glp', val)} className="flex-1 h-11 rounded-xl text-sm font-bold"
-                    style={{ background: emp.emp_usa_glp === val ? '#0BBCD4' : 'rgba(255,255,255,0.05)', color: emp.emp_usa_glp === val ? '#fff' : '#9ca3af', border: '1px solid rgba(255,255,255,0.10)' }}>{l as string}</button>
+                    style={{ background: emp.emp_usa_glp === val ? LARANJA : '#fff', color: emp.emp_usa_glp === val ? '#fff' : '#475569', border: '1px solid #cbd5e1' }}>{l as string}</button>
                 ))}
               </div>
             </div>
@@ -336,7 +349,7 @@ export default function FichaPublica({ api }: { api: string }) {
 
         <Secao titulo={nec.semSocios ? 'Titular do MEI' : 'Sócio 1'}>
           {!nec.semSocios && (
-            <label className="flex items-center gap-2 mb-3 cursor-pointer"><input type="checkbox" checked={!socio1Outro} onChange={e => setSocio1Outro(!e.target.checked)} className="w-4 h-4 accent-[#0BBCD4]" /><span className="text-sm text-gray-300">Eu sou o sócio 1 (meus dados acima)</span></label>
+            <label className="flex items-center gap-2 mb-3 cursor-pointer"><input type="checkbox" checked={!socio1Outro} onChange={e => setSocio1Outro(!e.target.checked)} className="w-4 h-4 accent-[#F47920]" /><span className="text-sm text-gray-300">Eu sou o sócio 1 (meus dados acima)</span></label>
           )}
           <div className="grid sm:grid-cols-2 gap-3">
             {socio1Outro && !nec.semSocios && <CnhUpload titulo="CNH do Sócio 1" info={cnh[1] ?? null} enviando={cnhEnv === 1} onFile={f => enviarCnh(1, f)} />}
@@ -350,26 +363,21 @@ export default function FichaPublica({ api }: { api: string }) {
         </Secao>
 
         {!nec.semSocios && <>
-        <label className="flex items-center gap-2 mb-4 cursor-pointer"><input type="checkbox" checked={s2} onChange={e => setS2(e.target.checked)} className="w-4 h-4 accent-[#0BBCD4]" /><span className="text-sm text-gray-300">Adicionar Sócio 2</span></label>
+        <label className="flex items-center gap-2 mb-4 cursor-pointer"><input type="checkbox" checked={s2} onChange={e => setS2(e.target.checked)} className="w-4 h-4 accent-[#F47920]" /><span className="text-sm text-gray-300">Adicionar Sócio 2</span></label>
         {s2 && <Secao titulo="Sócio 2"><div className="grid sm:grid-cols-2 gap-3"><CnhUpload titulo="CNH do Sócio 2" info={cnh[2] ?? null} enviando={cnhEnv === 2} onFile={f => enviarCnh(2, f)} />{SOCIO_FIELDS.filter(([k]) => !(k in CNH_SOC)).map(([k, label, type]) => <SmartField key={k} label={label} type={type} value={(socios[1]?.[k] as string) || ''} onChange={v => setSocioK(1, k, v)} />)}</div></Secao>}
 
-        <label className="flex items-center gap-2 mb-4 cursor-pointer"><input type="checkbox" checked={s3} onChange={e => setS3(e.target.checked)} className="w-4 h-4 accent-[#0BBCD4]" /><span className="text-sm text-gray-300">Adicionar Sócio 3</span></label>
+        <label className="flex items-center gap-2 mb-4 cursor-pointer"><input type="checkbox" checked={s3} onChange={e => setS3(e.target.checked)} className="w-4 h-4 accent-[#F47920]" /><span className="text-sm text-gray-300">Adicionar Sócio 3</span></label>
         {s3 && <Secao titulo="Sócio 3"><div className="grid sm:grid-cols-2 gap-3"><CnhUpload titulo="CNH do Sócio 3" info={cnh[3] ?? null} enviando={cnhEnv === 3} onFile={f => enviarCnh(3, f)} />{SOCIO_FIELDS.filter(([k]) => !(k in CNH_SOC)).map(([k, label, type]) => <SmartField key={k} label={label} type={type} value={(socios[2]?.[k] as string) || ''} onChange={v => setSocioK(2, k, v)} />)}</div></Secao>}
         </>}
 
-        <Secao titulo="Acesso gov.br">
-          <p className="text-xs text-gray-400 mb-3">Sua senha do gov.br é guardada com segurança e fica visível apenas para a coordenação do escritório. Não aparece no cadastro.</p>
+        <Secao titulo="Acesso gov.br" subtitulo="Guardada com segurança — só a coordenação do escritório vê. Não aparece no cadastro.">
           <SmartField label="Senha do gov.br" type="text"
             value={senhaGov} onChange={v => setSenhaGov(v as string)} />
         </Secao>
 
-        <button onClick={enviar} disabled={saving}
-          className="w-full h-12 font-bold text-white rounded-xl flex items-center justify-center gap-2 disabled:opacity-60 mt-2"
-          style={{ background: 'linear-gradient(135deg, #0BBCD4, #0999ae)' }}>
-          {saving ? <Loader2 size={18} className="animate-spin" /> : 'Enviar cadastro'}
-        </button>
+        {BOTAO_ENVIAR}
         </>}
       </div>
-    </div>
+    </Pagina>
   )
 }

@@ -2,7 +2,10 @@
 // poderemos encontrar na carteira de habilitação, pro cliente não precisar preencher, e torne obrigatório acrescentá-la").
 // Guarda o arquivo na pasta privada e, SE houver OPENROUTER_API_KEY no .env, lê nome/RG/CPF/nascimento/filiação da foto.
 // Sem a chave (ou se a leitura falhar) o arquivo fica salvo e a equipe transcreve os dados.
-import { writeFile, mkdir } from 'fs/promises'
+import { writeFile, mkdir, readFile, rm, mkdtemp } from 'fs/promises'
+import os from 'os'
+import { execFile } from 'child_process'
+import { promisify } from 'util'
 import path from 'path'
 
 const DIR = path.join(process.cwd(), 'uploads-private')
@@ -23,9 +26,21 @@ export async function salvarCnh(file: File): Promise<{ url: string; nome: string
 }
 
 const so = (v: unknown) => String(v ?? '').trim()
+// 16/11/2026: CNH digital chega muito em PDF — vira imagem (1ª página, pdftoppm da VPS) antes de ler
+async function pdfParaPng(buffer: Buffer): Promise<Buffer | null> {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'cnh-'))
+  try {
+    await writeFile(path.join(dir, 'doc.pdf'), buffer)
+    await promisify(execFile)('pdftoppm', ['-png', '-r', '170', '-f', '1', '-l', '1', '-singlefile', path.join(dir, 'doc.pdf'), path.join(dir, 'pag')], { timeout: 30000 })
+    return await readFile(path.join(dir, 'pag.png'))
+  } catch { return null } finally { await rm(dir, { recursive: true, force: true }).catch(() => {}) }
+}
+
 export async function lerCnh(buffer: Buffer, mime: string): Promise<DadosCnh | null> {
   const key = process.env.OPENROUTER_API_KEY
-  if (!key || !/^image\//i.test(mime)) return null
+  if (!key) return null
+  if (/pdf/i.test(mime)) { const png = await pdfParaPng(buffer); if (!png) return null; buffer = png; mime = 'image/png' }
+  if (!/^image\//i.test(mime)) return null
   try {
     const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
@@ -35,7 +50,7 @@ export async function lerCnh(buffer: Buffer, mime: string): Promise<DadosCnh | n
         temperature: 0,
         response_format: { type: 'json_object' },
         messages: [{ role: 'user', content: [
-          { type: 'text', text: 'Esta é uma CNH brasileira. Responda SÓ um JSON com: nome (completo), rg (número do documento de identidade, só números/letras, sem órgão), cpf (000.000.000-00), nascimento (AAAA-MM-DD), pai, mae (filiação). Campo ilegível ou ausente = "". Se não for uma CNH, responda {"erro":"nao_cnh"}.' },
+          { type: 'text', text: 'Este é um documento de identidade brasileiro (CNH ou RG). Responda SÓ um JSON com: nome (completo), rg (número do documento de identidade, só números/letras, sem órgão), cpf (000.000.000-00), nascimento (AAAA-MM-DD), pai, mae (filiação). Campo ilegível ou ausente = "". Se não for um documento de identidade, responda {"erro":"nao_cnh"}.' },
           { type: 'image_url', image_url: { url: `data:${mime};base64,${buffer.toString('base64')}` } },
         ] }],
       }),

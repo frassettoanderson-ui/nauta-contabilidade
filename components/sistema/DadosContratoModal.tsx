@@ -126,8 +126,8 @@ export default function DadosContratoModal({ lead, onClose, onSaved }: { lead: L
               <div>
                 <label className="block text-xs font-semibold text-gray-400 mb-1.5">Tipo de contrato <span className="text-red-400">*</span></label>
                 <select value={tipo} onChange={e => setTipo(e.target.value)} className={SEL} style={FS}>
-                  <option value="" style={{ background: '#13111f' }}>Selecione…</option>
-                  {TIPOS.map(t => <option key={t} value={t} style={{ background: '#13111f' }}>{t}</option>)}
+                  <option value="" style={{ background: '#ffffff', color: '#1e293b' }}>Selecione…</option>
+                  {TIPOS.map(t => <option key={t} value={t} style={{ background: '#ffffff', color: '#1e293b' }}>{t}</option>)}
                 </select>
               </div>
               <div>

@@ -59,8 +59,8 @@ export default function LinkAvulsoModal({ onClose, onCriado, onboardingPadrao = 
                 <label className="block text-xs font-semibold text-gray-400 mb-1.5">Serviço <span className="text-red-400">*</span></label>
                 <select value={necessidade} onChange={e => setNecessidade(e.target.value)}
                   className="w-full h-11 px-3 rounded-xl text-sm text-white outline-none cursor-pointer" style={campo}>
-                  <option value="" disabled style={{ background: '#13111f' }}>Escolha o serviço…</option>
-                  {NECESSIDADES.map(n => <option key={n} value={n} style={{ background: '#13111f' }}>{n}</option>)}
+                  <option value="" disabled style={{ background: '#ffffff', color: '#1e293b' }}>Escolha o serviço…</option>
+                  {NECESSIDADES.map(n => <option key={n} value={n} style={{ background: '#ffffff', color: '#1e293b' }}>{n}</option>)}
                 </select>
               </div>
               <div>

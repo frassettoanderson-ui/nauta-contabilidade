@@ -95,7 +95,7 @@ export default function RelatorioEmpresasPage() {
           </div>
           <select value={ordem} onChange={e => setOrdem(e.target.value)}
             className="h-10 px-3 rounded-xl text-sm text-white outline-none cursor-pointer" style={{ background: 'var(--sys-surface-3)', border: '1px solid var(--sys-border-2)' }}>
-            {ORDENS.map(o => <option key={o.key} value={o.key} style={{ background: '#13111f' }}>Ordenar por: {o.label}</option>)}
+            {ORDENS.map(o => <option key={o.key} value={o.key} style={{ background: '#ffffff', color: '#1e293b' }}>Ordenar por: {o.label}</option>)}
           </select>
           <button onClick={gerarPdf} disabled={gerando || sel.size === 0}
             className="h-10 px-4 rounded-xl text-sm font-bold text-white flex items-center gap-2 disabled:opacity-50"

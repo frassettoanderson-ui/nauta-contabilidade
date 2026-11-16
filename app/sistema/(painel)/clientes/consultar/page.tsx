@@ -188,7 +188,7 @@ export default function ConsultarClientesPage() {
                       <select value={sit} onChange={e => mudarSituacao(s(c.id), e.target.value)}
                         className="w-full h-8 pl-2.5 pr-6 rounded-lg text-xs font-bold outline-none cursor-pointer appearance-none"
                         style={{ background: cfg.bg, color: cfg.color, border: `1px solid color-mix(in srgb, ${cfg.color} 35%, transparent)` }}>
-                        {SIT_KEYS.map(k => <option key={k} value={k} style={{ background: '#13111f', color: '#fff' }}>{SIT[k].label}</option>)}
+                        {SIT_KEYS.map(k => <option key={k} value={k} style={{ background: '#ffffff', color: '#1e293b' }}>{SIT[k].label}</option>)}
                       </select>
                     </td>
                   </tr>

@@ -75,7 +75,7 @@ export default function LinksCadastroPage() {
           </div>
           <select value={filtro} onChange={e => setFiltro(e.target.value)}
             className="h-10 px-3 rounded-xl text-sm text-white outline-none cursor-pointer" style={{ background: 'var(--sys-surface-3)', border: '1px solid var(--sys-border-2)' }}>
-            {FILTROS.map(f => <option key={f.key} value={f.key} style={{ background: '#13111f' }}>{f.label}</option>)}
+            {FILTROS.map(f => <option key={f.key} value={f.key} style={{ background: '#ffffff', color: '#1e293b' }}>{f.label}</option>)}
           </select>
           <button onClick={() => setNovo(true)} className="h-10 px-4 rounded-xl text-sm font-bold text-white flex items-center gap-2" style={{ background: '#F47920' }}>
             <Plus size={16} /> Gerar link

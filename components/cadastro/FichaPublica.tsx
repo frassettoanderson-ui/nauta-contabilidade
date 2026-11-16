@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import Image from 'next/image'
 import { Loader2, Check, AlertCircle, Upload } from 'lucide-react'
 import { CLI_FIELDS, EMP_FIELDS, SOCIO_FIELDS } from '@/lib/cadastro'
@@ -118,6 +118,7 @@ export default function FichaPublica({ api }: { api: string }) {
   const [comp, setComp] = useState<string | null>(null)        // comprovante de endereço (MEI): nome do arquivo
   const [compUrls, setCompUrls] = useState<string[]>([])
   const [compEnv, setCompEnv] = useState(false)
+  const [numEnd, setNumEnd] = useState('')          // 16/11/2026: número do endereço da empresa (MEI) — gravado junto do endereço "Rua X, 123"
 
   useEffect(() => {
     fetch(api).then(async r => {
@@ -125,6 +126,8 @@ export default function FichaPublica({ api }: { api: string }) {
       const d = await r.json()
       const c: Obj = {}, e: Obj = {}
       Object.entries(d).forEach(([k, v]) => { if (k.startsWith('cli_')) c[k] = v; if (k.startsWith('emp_')) e[k] = v })
+      const mN = String(e.emp_endereco ?? '').match(/^(.*?),\s*(\d+[A-Za-z]?)\s*$/)
+      if (mN) { e.emp_endereco = mN[1]; setNumEnd(mN[2]) }
       setCli(c); setEmp({ emp_usa_glp: false, ...e })
       const ss = (d.socios as Obj[]) || []
       setSocios([0, 1, 2].map(i => ss[i] ?? {}))
@@ -198,7 +201,7 @@ export default function FichaPublica({ api }: { api: string }) {
     if (!nec) return
     if (ehMei(nec)) {
       const falta = [!cnh[0] && 'anexar o documento com foto', !String(cli.cli_nome_completo ?? '').trim() && 'o nome completo',
-        !String(emp.emp_endereco ?? '').trim() && 'o endereço da empresa', !String(emp.emp_atividade ?? '').trim() && 'as atividades que vai prestar', !String(emp.emp_capital_social ?? '').trim() && 'o capital social', !String(emp.emp_telefone ?? '').trim() && 'o telefone', !String(emp.emp_email ?? '').trim() && 'o e-mail',
+        !String(emp.emp_endereco ?? '').trim() && 'o endereço da empresa', !numEnd.trim() && 'o número do endereço', !String(emp.emp_atividade ?? '').trim() && 'as atividades que vai prestar', !String(emp.emp_capital_social ?? '').trim() && 'o capital social', !String(emp.emp_telefone ?? '').trim() && 'o telefone', !String(emp.emp_email ?? '').trim() && 'o e-mail',
         !String(emp.emp_cep ?? '').trim() && 'o CEP da empresa', !String(emp.emp_bairro ?? '').trim() && 'o bairro da empresa',
         !String(emp.emp_cidade_estado ?? '').split('/').join('').trim() && 'a cidade da empresa', !senhaGov.trim() && 'a senha do gov.br'].filter(Boolean)  // comprovante de endereço é opcional (16/11/2026)
       if (falta.length) { alert(`Falta: ${falta.join(', ')}.`); return }
@@ -219,7 +222,7 @@ export default function FichaPublica({ api }: { api: string }) {
     }
     const r = await fetch(api, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...cli, ...emp, ...(nec ? Object.fromEntries(nec.esconde.map(k => [k, emp[k] ?? null])) : {}), socios: sociosOut, senha_gov: senhaGov, necessidade: nec?.v ?? null, ...(cnhUrls.length ? { cli_cnh_arquivos: cnhUrls } : {}), ...(compUrls.length ? { cli_comprovante_arquivos: compUrls } : {}) }),
+      body: JSON.stringify({ ...cli, ...emp, ...(numEnd.trim() && String(emp.emp_endereco ?? '').trim() ? { emp_endereco: `${String(emp.emp_endereco).trim()}, ${numEnd.trim()}` } : {}), ...(nec ? Object.fromEntries(nec.esconde.map(k => [k, emp[k] ?? null])) : {}), socios: sociosOut, senha_gov: senhaGov, necessidade: nec?.v ?? null, ...(cnhUrls.length ? { cli_cnh_arquivos: cnhUrls } : {}), ...(compUrls.length ? { cli_comprovante_arquivos: compUrls } : {}) }),
     })
     setSaving(false)
     if (r.ok) setEnviado(true)
@@ -285,8 +288,11 @@ export default function FichaPublica({ api }: { api: string }) {
           <p className="text-xs font-bold mb-2" style={{ color: MARINHO }}>Endereço da empresa</p>
           <div className="grid sm:grid-cols-2 gap-3 mb-5">
             {EMP_FIELDS.filter(([k]) => ['emp_cep', 'emp_endereco', 'emp_bairro', 'emp_cidade_estado'].includes(k)).map(([k, label, type]) => (
-              <SmartField key={k} label={label + ' *'} type={type} value={(emp[k] as string) || ''} onChange={v => setEmpK(k, v)}
+              <Fragment key={k}>
+              <SmartField label={label + ' *'} type={type} value={(emp[k] as string) || ''} onChange={v => setEmpK(k, v)}
                 onCEPFill={type === 'cep' ? makeCEPFill(setEmpK, 'emp_') : undefined} />
+              {k === 'emp_endereco' && <SmartField label="Número *" type="text" value={numEnd} onChange={v => setNumEnd(String(v ?? ''))} />}
+              </Fragment>
             ))}
           </div>
           <label className="block text-xs font-bold mb-1.5" style={{ color: MARINHO }}>Atividades que vai prestar <span style={{ color: '#dc2626' }}>*</span></label>

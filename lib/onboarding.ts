@@ -4,6 +4,8 @@ export const ONBOARDING_CATEGORIAS: { slug: string; label: string; interesse: st
   { slug: 'trocar-de-contador',       label: 'Trocar de contador',      interesse: 'Trocar de contador' },
   { slug: 'abrir-empresa',            label: 'Abrir minha empresa',     interesse: 'Abrir minha empresa' },
   { slug: 'abrir-mei',                label: 'Abrir MEI',               interesse: 'Abrir MEI' },
+  // 16/11/2026 (usuário): link de abertura de sociedade unipessoal de advocacia
+  { slug: 'abrir-advocacia',          label: 'Sociedade de advocacia',  interesse: 'Abrir sociedade unipessoal de advocacia' },
   { slug: 'deixar-mei',               label: 'Deixar de ser MEI',       interesse: 'Deixar de ser MEI' },
   { slug: 'bpo-financeiro',           label: 'BPO Financeiro',          interesse: 'BPO Financeiro' },
   { slug: 'contabilidade-eleitoral',  label: 'Contabilidade Eleitoral', interesse: 'Contabilidade Eleitoral' },

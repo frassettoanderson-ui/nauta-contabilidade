@@ -5,7 +5,7 @@
 import { useState } from 'react'
 import { Loader2, Link2, Copy, Check, X, MessageCircle } from 'lucide-react'
 
-const NECESSIDADES = ['Trocar de contador', 'Abrir minha empresa', 'Abrir MEI', 'Deixar de ser MEI', 'BPO Financeiro', 'Atualização', 'Outro']
+const NECESSIDADES = ['Trocar de contador', 'Abrir minha empresa', 'Abrir MEI', 'Abrir sociedade unipessoal de advocacia', 'Deixar de ser MEI', 'BPO Financeiro', 'Atualização', 'Outro']
 
 export default function LinkAvulsoModal({ onClose, onCriado, onboardingPadrao = true }: {
   onClose: () => void; onCriado?: () => void; onboardingPadrao?: boolean

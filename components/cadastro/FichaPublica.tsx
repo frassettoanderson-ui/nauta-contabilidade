@@ -17,6 +17,9 @@ const NECESSIDADES: Nec[] = [
     empTitulo: 'Empresa que vamos abrir', rotulos: { emp_nome: 'Nome desejado para a empresa', emp_fantasia: 'Nome fantasia (se já tiver)', emp_endereco: 'Endereço onde a empresa vai funcionar', emp_atividade: 'O que a empresa vai fazer' } },
   { v: 'Abrir MEI', titulo: 'Abrir um MEI', desc: 'Microempreendedor individual', esconde: ['emp_cnpj', 'emp_regime', 'emp_capital_social', 'emp_edificacao'], semSocios: true,
     empTitulo: 'MEI que vamos abrir', rotulos: { emp_nome: 'Nome desejado para o MEI', emp_fantasia: 'Nome fantasia (se já tiver)', emp_endereco: 'Endereço onde vai trabalhar', emp_atividade: 'O que você vai fazer' } },
+  // 16/11/2026 (usuário): sociedade unipessoal de advocacia — abertura com UM titular (o advogado), sem sócios 2/3
+  { v: 'Abrir sociedade unipessoal de advocacia', titulo: 'Abrir sociedade unipessoal de advocacia', desc: 'Sociedade individual de advocacia', esconde: ['emp_cnpj', 'emp_regime'], semSocios: true,
+    empTitulo: 'Sociedade que vamos abrir', rotulos: { emp_nome: 'Nome desejado (ex.: Fulano de Tal Sociedade Individual de Advocacia)', emp_fantasia: 'Nome fantasia (se já tiver)', emp_endereco: 'Endereço onde a sociedade vai funcionar', emp_atividade: 'Áreas de atuação' } },
   { v: 'Trocar de contador', titulo: 'Trocar de contador', desc: 'Já tenho empresa com CNPJ', esconde: [] },
   { v: 'Deixar de ser MEI', titulo: 'Deixar de ser MEI', desc: 'Meu MEI vai virar ME/LTDA', esconde: [], rotulos: { emp_nome: 'Nome atual do MEI', emp_cnpj: 'CNPJ do MEI' } },
   { v: 'BPO Financeiro', titulo: 'BPO Financeiro', desc: 'Gestão financeira da empresa', esconde: [] },
@@ -354,7 +357,7 @@ export default function FichaPublica({ api }: { api: string }) {
           </div>
         </Secao>
 
-        <Secao titulo={nec.semSocios ? 'Titular do MEI' : 'Sócio 1'}>
+        <Secao titulo={nec.semSocios ? (ehMei(nec) ? 'Titular do MEI' : 'Titular (advogado)') : 'Sócio 1'}>
           {!nec.semSocios && (
             <label className="flex items-center gap-2 mb-3 cursor-pointer"><input type="checkbox" checked={!socio1Outro} onChange={e => setSocio1Outro(!e.target.checked)} className="w-4 h-4 accent-[#F47920]" /><span className="text-sm text-gray-300">Eu sou o sócio 1 (meus dados acima)</span></label>
           )}

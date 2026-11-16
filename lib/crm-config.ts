@@ -22,6 +22,7 @@ export const INTERESSES = [
   'Trocar de contador',
   'Abrir minha empresa',
   'Abrir MEI',
+  'Abrir sociedade unipessoal de advocacia',  // 16/11/2026
   'Deixar de ser MEI',
   'BPO Financeiro',
   'Contabilidade Eleitoral',

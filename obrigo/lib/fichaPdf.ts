@@ -39,6 +39,19 @@ export async function gerarFichaPdf(
   doc.text(`Emitido em ${new Date().toLocaleString('pt-BR')}`, W - 40, 46, { align: 'right' });
 
   let y = 78;
+  // 16/11/2026 (usuário): abertura de MEI imprime uma ficha BEM resumida (1 página) — ver fim do arquivo
+  // (só enquanto está abrindo: depois que o MEI tem CNPJ, volta a ficha completa)
+  if (/abrir mei/i.test(String(e.interesse ?? '')) && (e.emAbertura || !e.identificadores.some((i) => i.tipo === 'CNPJ'))) {
+    doc.setFillColor(...MARINHO); doc.rect(0, 0, W, 60, 'F');
+    doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(15);
+    doc.text('Ficha de abertura de MEI', 40, 28);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+    doc.text(`${e.razaoSocial}${e.numero != null ? `  [${e.numero}]` : ''}`, 40, 46);
+    doc.setFontSize(8); doc.text(`Emitido em ${new Date().toLocaleString('pt-BR')}`, W - 40, 46, { align: 'right' });
+    fichaMeiResumida(doc, autoTable, e, MARCA, y);
+    doc.save(`ficha-mei-${e.razaoSocial.replace(/[^\w]+/g, '-').slice(0, 40)}.pdf`);
+    return;
+  }
   const secao = (titulo: string, pares: Par[]) => {
     const body = pares.filter(([, v]) => v !== undefined);
     autoTable(doc, {
@@ -177,4 +190,51 @@ export async function gerarFichaPdf(
 
   const nome = `ficha-${e.razaoSocial.replace(/[^\w]+/g, '-').slice(0, 40)}.pdf`;
   doc.save(nome);
+}
+
+// Ficha resumida da ABERTURA DE MEI (16/11/2026): só o necessário para registrar o MEI, em 1 página.
+// Empresário (sócio 1 = titular) · MEI (endereço, atividades, capital, contato) · documentos anexados. Sem senha gov.br.
+function fichaMeiResumida(
+  doc: import('jspdf').jsPDF,
+  autoTable: typeof import('jspdf-autotable').default,
+  e: EmpresaDetalhe,
+  MARCA: [number, number, number],
+  y0: number,
+) {
+  let y = y0;
+  const secao = (titulo: string, pares: Par[]) => {
+    autoTable(doc, {
+      startY: y,
+      head: [[{ content: titulo, colSpan: 2 }]],
+      body: pares,
+      theme: 'grid',
+      styles: { fontSize: 10, cellPadding: 5, lineColor: [220, 220, 220], lineWidth: 0.5, textColor: [30, 41, 59] },
+      headStyles: { fillColor: MARCA, textColor: 255, fontStyle: 'bold', fontSize: 10.5 },
+      columnStyles: { 0: { cellWidth: 140, fontStyle: 'bold', textColor: [71, 85, 105] } },
+      margin: { left: 40, right: 40 },
+    });
+    y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 14;
+  };
+  const t = (e.socios ?? [])[0];
+  secao('Empresário', [
+    ['Nome completo', s(t?.nomeCompleto ?? e.razaoSocial)],
+    ['CPF', t?.cpf ? doc0(t.cpf) : '—'],
+    ['RG', s(t?.rg)],
+    ['Nascimento', s(t?.nascimento)],
+    ['Nome da mãe', s(t?.nomeMae)],
+  ]);
+  const endereco = [`${s(e.logradouro)}${e.numeroEndereco ? `, ${e.numeroEndereco}` : ''}`, e.complemento, e.bairro].filter((x) => x && x !== '—').join(' — ');
+  secao('MEI', [
+    ['Endereço', endereco || '—'],
+    ['CEP', s(e.cep)],
+    ['Cidade / UF', `${s(e.cidade)}${e.uf ? ` / ${e.uf}` : ''}`],
+    ['Atividades', s(e.atividade)],
+    ['Capital social', money(e.capitalSocial)],
+    ['Telefone', s(e.telefone)],
+    ['E-mail', s(e.emailPrincipal)],
+  ]);
+  const anexos = (e.anexos ?? []).map((a) => a.nomeArquivo).filter(Boolean);
+  secao('Documentos recebidos', [['Anexos', anexos.length ? anexos.join('\n') : 'Nenhum documento anexado.']]);
+  doc.setFontSize(7.5); doc.setTextColor(150);
+  doc.text(`Obrigô — ficha de abertura de MEI · ${e.razaoSocial}`, 40, doc.internal.pageSize.getHeight() - 18);
 }

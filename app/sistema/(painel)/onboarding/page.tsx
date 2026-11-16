@@ -172,9 +172,16 @@ export default function OnboardingPage() {
 
   const semAcento = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
   const termo = semAcento(busca.trim())
-  const boardFiltrado = (board ?? []).filter(c => !termo
-    || semAcento(`${c.emp_nome ?? ''} ${c.nome ?? ''}`).includes(termo)
-    || (termo.replace(/D/g, '').length >= 3 && (c.emp_cnpj ?? '').replace(/D/g, '').includes(termo.replace(/D/g, ''))))
+  // 16/11/2026 (usuário): achar por QUALQUER parte do nome ("joelma" acha "25.568.685 JOELMA ..."), palavras em qualquer
+  // ordem, sem acento/maiúscula; números acham pelo CNPJ com ou sem pontuação.
+  const palavras = termo.split(/\s+/).filter(Boolean)
+  const digBusca = termo.replace(/\D/g, '')
+  const boardFiltrado = (board ?? []).filter(c => {
+    if (!termo) return true
+    const tudo = semAcento(`${c.emp_nome ?? ''} ${c.nome ?? ''} ${c.emp_cnpj ?? ''}`)
+    if (palavras.every(p => tudo.includes(p))) return true
+    return digBusca.length >= 3 && (c.emp_cnpj ?? '').replace(/\D/g, '').includes(digBusca)
+  })
   const ordenados = ordem === 'recentes' ? boardFiltrado
     : ordem === 'antigos' ? [...boardFiltrado].reverse()
     : [...boardFiltrado].sort((a, b) => (progresso(b) - progresso(a)) * (ordem === 'mais' ? 1 : -1))

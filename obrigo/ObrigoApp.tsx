@@ -40,6 +40,7 @@ import EventosFuturos from './pages/fiscal/EventosFuturos';
 import PainelFiscalCliente from './pages/fiscal/PainelCliente';
 import AcessosEcac from './pages/fiscal/Acessos';
 import ConsultaOptantes from './pages/fiscal/Optantes';
+import BarraFiscal from './pages/fiscal/BarraFiscal';
 import EntregasDocumentos from './pages/administrativo/EntregasDocumentos';
 import CentralRobos from './pages/administrativo/Robos';
 import NotasFiscais from './pages/administrativo/NotasFiscais';
@@ -188,12 +189,12 @@ function Rotas() {
         <Route path="alvaras/referencias" element={<BarraAlvaras><ReferenciasAlvaras /></BarraAlvaras>} />
         <Route path="integracoes" element={<Integracoes />} />
         <Route path="fiscal" element={<Navigate to="/fiscal/empresas" replace />} />
-        <Route path="fiscal/empresas" element={<EmpresasFiscal />} />
-        <Route path="fiscal/puxar" element={<PuxarEcac />} />
-        <Route path="fiscal/eventos" element={<EventosFuturos />} />
-        <Route path="fiscal/cliente" element={<PainelFiscalCliente />} />
-        <Route path="fiscal/acessos" element={<AcessosEcac />} />
-        <Route path="fiscal/optantes" element={<ConsultaOptantes />} />
+        <Route path="fiscal/empresas" element={<BarraFiscal><EmpresasFiscal /></BarraFiscal>} />
+        <Route path="fiscal/puxar" element={<BarraFiscal><PuxarEcac /></BarraFiscal>} />
+        <Route path="fiscal/eventos" element={<BarraFiscal><EventosFuturos /></BarraFiscal>} />
+        <Route path="fiscal/cliente" element={<BarraFiscal><PainelFiscalCliente /></BarraFiscal>} />
+        <Route path="fiscal/acessos" element={<BarraFiscal><AcessosEcac /></BarraFiscal>} />
+        <Route path="fiscal/optantes" element={<BarraFiscal><ConsultaOptantes /></BarraFiscal>} />
         <Route path="mei" element={<BarraMei><PainelMei /></BarraMei>} />
         <Route path="mei/lancamentos" element={<BarraMei><LancamentosMei /></BarraMei>} />
         <Route path="mei/das" element={<BarraMei><DasDasnMei /></BarraMei>} />

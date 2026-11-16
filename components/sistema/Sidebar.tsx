@@ -119,7 +119,9 @@ const NAV: NavItem[] = [
     { label: 'Calculadora de taxas', icon: Calculator, href: `${OB}/alvaras/calculadora` },
     { label: 'Matriz, órgãos e checklists', icon: ClipboardList, href: `${OB}/alvaras/referencias` },
   ] },
-  { label: 'Situação Fiscal (e-CAC)', icon: ShieldAlert, href: `${OB}/fiscal/empresas`, children: [
+  // Nauta (16/11/2026): Situação Fiscal sem submenus — abre Empresas; as 6 ferramentas ficam numa barra no topo (BarraFiscal)
+  { label: 'Situação Fiscal (e-CAC)', icon: ShieldAlert, href: `${OB}/fiscal/empresas`, so: 'nauta', ativoEm: [`${OB}/fiscal`] },
+  { label: 'Situação Fiscal (e-CAC)', icon: ShieldAlert, href: `${OB}/fiscal/empresas`, so: 'atuan', children: [
     { label: 'Empresas', icon: Building2, href: `${OB}/fiscal/empresas` },
     { label: 'Puxar do e-CAC', icon: UploadCloud, href: `${OB}/fiscal/puxar` },
     { label: 'Eventos futuros (Simples)', icon: CalendarCheck, href: `${OB}/fiscal/eventos` },

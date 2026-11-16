@@ -151,3 +151,21 @@ export async function enviarSocietarioObrigo(leadId: string, servico: string, ob
     return { ok: false, erro: (e as Error).message }
   }
 }
+
+// 16/11/2026 (usuário): Nauta — abertura de MEI vai para o cadastro de MEI do Obrigô (módulo MEI), junto com os outros.
+// Garante a empresa no Obrigô (sync) e pede ao Obrigô para criar o MEI (não duplica). Devolve uma frase para a tela.
+export async function enviarParaMeiObrigo(leadId: string): Promise<{ ok: boolean; msg: string }> {
+  try {
+    await syncEmpresaFromLead(leadId)
+    const r = await fetch(`${OBRIGO_API}/api/v1/interno/mei-from-nauta`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-internal-secret': process.env.SSO_GESTOROA_SECRET || '' },
+      body: JSON.stringify({ nautaLeadId: leadId }),
+    })
+    if (r.ok) return { ok: true, msg: 'enviado ao cadastro de MEI' }
+    console.error('[obrigo-sync] MEI', r.status, await r.text().catch(() => ''))
+    return { ok: false, msg: `MEI não criado (${r.status})` }
+  } catch (e) {
+    console.error('[obrigo-sync] MEI', (e as Error).message)
+    return { ok: false, msg: 'MEI não criado' }
+  }
+}

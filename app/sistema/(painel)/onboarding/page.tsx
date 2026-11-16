@@ -139,6 +139,19 @@ export default function OnboardingPage() {
     }
   }
 
+  // 16/11/2026 (usuário): Nauta — "Enviar para MEI" tira do onboarding e cria o MEI no cadastro de MEI (Obrigô)
+  const [enviandoMei, setEnviandoMei] = useState<string | null>(null)
+  async function enviarParaMei(c: OnboardingCliente) {
+    if (!window.confirm(`Enviar ${c.emp_nome || c.nome} para o cadastro de MEI?\n\nO cliente sai do onboarding e passa a aparecer no módulo MEI.`)) return
+    setEnviandoMei(c.id)
+    try {
+      const r = await fetch('/api/onboarding/enviar-mei', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ leadId: c.id }) })
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok) alert(j.error || j.mei || 'Não consegui enviar para o MEI.')
+      load()
+    } finally { setEnviandoMei(null) }
+  }
+
   async function enviarLink(c: OnboardingCliente) {
     if (!c.cliente_id) { alert('Cadastro do cliente não encontrado.'); return }
     try {
@@ -309,13 +322,15 @@ export default function OnboardingPage() {
           {ordenados.map(c => {
             const cat = c.onboarding_categoria ?? ''
             const checks = checksEfetivos(c.checks, c.cadastro_completo)
+            // 16/11/2026 (usuário): na Nauta, card de "Abrir MEI" = só a parte do Gerente e um único botão "Enviar para MEI"
+            const meiNauta = ehNauta && cat === 'abrir-mei'
             // Setores que pertencem ao usuário (gerente/admin = todos)
-            const setoresDoUsuario = ehGestor ? SETORES : SETORES.filter(s => s.id === role)
+            const setoresDoUsuario = meiNauta ? SETORES.filter(s => s.id === 'gerente') : ehGestor ? SETORES : SETORES.filter(s => s.id === role)
             const itens = setoresDoUsuario.flatMap(s => itensDoSetor(s.id, cat))
             const feitos = itens.filter(i => checks.includes(i.key)).length
             // Gerente: por padrão mostra só a seção dele; expande para ver todos
             const expandido = expandidos.has(c.id)
-            const setoresVisiveis = ehGestor && !expandido ? SETORES.filter(s => s.id === 'gerente') : setoresDoUsuario
+            const setoresVisiveis = meiNauta || (ehGestor && !expandido) ? SETORES.filter(s => s.id === 'gerente') : setoresDoUsuario
             const prontoConcluir = tudoConcluido(cat, checks)
             return (
               <div key={c.id} className="w-80 shrink-0 rounded-2xl p-4 transition-all"
@@ -346,7 +361,7 @@ export default function OnboardingPage() {
                       </a>
                       <MiniBtn title="Editar lead" onClick={() => setEditId(c.id)}><Pencil size={14} /></MiniBtn>
                       <MiniBtn title="Anotações do cliente" onClick={() => setAnotacoesLead({ id: c.id, nome: c.emp_nome || c.nome })} color="var(--sys-accent)"><Clock size={14} /></MiniBtn>
-                      <MiniBtn title="Enviar para o Societário (novo formulário no Kanban)" onClick={() => setParaSocietario(c)} color="#f59e0b"><Briefcase size={14} /></MiniBtn>
+                      {!meiNauta && <MiniBtn title="Enviar para o Societário (novo formulário no Kanban)" onClick={() => setParaSocietario(c)} color="#f59e0b"><Briefcase size={14} /></MiniBtn>}
                       <MiniBtn title="Cadastro (Obrigô)" onClick={() => abrirCadastro(c)} color="#22c55e">
                         {abrindo === c.id ? <Loader2 size={15} className="animate-spin" /> : <ClipboardCheck size={15} />}
                       </MiniBtn>
@@ -373,13 +388,13 @@ export default function OnboardingPage() {
                 </div>
 
                 {/* Concluir onboarding — só quando todos os setores concluíram */}
-                {ehGestor && prontoConcluir && !temCnpj(c) && (
+                {!meiNauta && ehGestor && prontoConcluir && !temCnpj(c) && (
                   <p className="w-full mb-4 rounded-lg px-3 py-2 text-center text-xs font-semibold text-amber-300"
                     style={{ background: 'rgba(245,158,11,0.10)', border: '1px solid rgba(245,158,11,0.35)' }}>
                     Falta o CNPJ — informe no cadastro para concluir o onboarding
                   </p>
                 )}
-                {ehGestor && prontoConcluir && temCnpj(c) && (
+                {!meiNauta && ehGestor && prontoConcluir && temCnpj(c) && (
                   <button onClick={() => setConcluindo(c)}
                     className="w-full mb-4 inline-flex items-center justify-center gap-1.5 h-10 rounded-lg text-sm font-bold text-white"
                     style={{ background: 'linear-gradient(135deg, #22c55e, #16a34a)', boxShadow: '0 0 12px rgba(34,197,94,0.4)' }}>
@@ -440,8 +455,16 @@ export default function OnboardingPage() {
                           </div>
                         )}
 
+                        {/* MEI na Nauta: um único botão — tira do onboarding e manda para o cadastro de MEI */}
+                        {meiNauta && ehGestor && (
+                          <button onClick={() => enviarParaMei(c)} disabled={enviandoMei === c.id}
+                            className="w-full mt-2.5 inline-flex items-center justify-center gap-1.5 h-10 rounded-lg text-sm font-bold text-white disabled:opacity-60"
+                            style={{ background: '#F47920', boxShadow: '0 0 10px rgba(244,121,32,0.35)' }}>
+                            {enviandoMei === c.id ? <Loader2 size={15} className="animate-spin" /> : <Rocket size={15} />} Enviar para MEI
+                          </button>
+                        )}
                         {/* Ações do setor */}
-                        {setorItens.length > 0 && (editavel || (setor === 'gerente' && ehGestor)) && (
+                        {!meiNauta && setorItens.length > 0 && (editavel || (setor === 'gerente' && ehGestor)) && (
                           <div className="flex items-center justify-center flex-wrap gap-2 mt-2.5">
                             {setor === 'gerente' && ehGestor && (
                               <button onClick={() => enviarLink(c)}
@@ -472,7 +495,7 @@ export default function OnboardingPage() {
                   })}
                 </div>
 
-                {ehGestor && (
+                {ehGestor && !meiNauta && (
                   <button onClick={() => toggleExpandir(c.id)}
                     className="w-full mt-3 inline-flex items-center justify-center gap-1.5 h-8 rounded-lg text-xs font-bold transition-colors"
                     style={{ background: 'var(--sys-surface-3)', border: '1px solid var(--sys-border-2)', color: '#9ca3af' }}>

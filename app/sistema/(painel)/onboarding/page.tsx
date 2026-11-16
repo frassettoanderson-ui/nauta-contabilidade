@@ -456,8 +456,16 @@ export default function OnboardingPage() {
                         )}
 
                         {/* MEI na Nauta: um único botão — tira do onboarding e manda para o cadastro de MEI */}
+                        {/* 16/11/2026 (usuário): só libera depois que o CNPJ estiver no cadastro */}
+                        {meiNauta && ehGestor && !temCnpj(c) && (
+                          <p className="w-full mt-2.5 rounded-lg px-3 py-2 text-center text-xs font-semibold text-amber-300"
+                            style={{ background: 'rgba(245,158,11,0.10)', border: '1px solid rgba(245,158,11,0.35)' }}>
+                            Falta o CNPJ — informe no cadastro para enviar ao MEI
+                          </p>
+                        )}
                         {meiNauta && ehGestor && (
-                          <button onClick={() => enviarParaMei(c)} disabled={enviandoMei === c.id}
+                          <button onClick={() => enviarParaMei(c)} disabled={enviandoMei === c.id || !temCnpj(c)}
+                            title={temCnpj(c) ? undefined : 'Informe o CNPJ no cadastro primeiro'}
                             className="w-full mt-2.5 inline-flex items-center justify-center gap-1.5 h-10 rounded-lg text-sm font-bold text-white disabled:opacity-60"
                             style={{ background: '#F47920', boxShadow: '0 0 10px rgba(244,121,32,0.35)' }}>
                             {enviandoMei === c.id ? <Loader2 size={15} className="animate-spin" /> : <Rocket size={15} />} Enviar para MEI

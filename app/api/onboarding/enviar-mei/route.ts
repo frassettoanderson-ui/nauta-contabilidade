@@ -7,8 +7,8 @@ import pool from '@/lib/db'
 
 export const dynamic = 'force-dynamic'
 
-// 16/11/2026 (usuário): Nauta — card de "Abrir MEI" no Kanban tem só o botão "Enviar para MEI": tira do onboarding e
-// cria o MEI no cadastro de MEI do Obrigô (mesmo sem CNPJ: o MEI ainda está sendo aberto). Só gerente/administrador.
+// 16/11/2026 (usuário): Nauta — card de "Abrir MEI" no Kanban tem só o botão "Enviar para MEI" (só com CNPJ): tira do onboarding e
+// cria o MEI no cadastro de MEI do Obrigô. Só gerente/administrador.
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions)
   const role = (session?.user as unknown as { role?: string })?.role
@@ -21,6 +21,11 @@ export async function POST(req: NextRequest) {
   if (!l) return NextResponse.json({ error: 'Cliente não encontrado' }, { status: 404 })
   if (l.slug !== 'nauta' || !/abrir mei/i.test(String(l.interesse ?? ''))) {
     return NextResponse.json({ error: 'Só para abertura de MEI da Nauta' }, { status: 422 })
+  }
+  // 16/11/2026 (usuário): obrigatório ter o CNPJ antes de mandar para o MEI
+  const { rows } = await pool.query(`SELECT emp_cnpj FROM clientes WHERE lead_id = $1 ORDER BY criado_em DESC LIMIT 1`, [leadId])
+  if (String(rows[0]?.emp_cnpj ?? '').replace(/\D/g, '').length !== 14) {
+    return NextResponse.json({ error: 'Falta o CNPJ: informe no cadastro antes de enviar para o MEI.' }, { status: 422 })
   }
   await concluirOnboarding(leadId, null, null)
   const r = await enviarParaMeiObrigo(leadId)

@@ -18,7 +18,7 @@ const NECESSIDADES: Nec[] = [
   { v: 'Abrir MEI', titulo: 'Abrir um MEI', desc: 'Microempreendedor individual', esconde: ['emp_cnpj', 'emp_regime', 'emp_capital_social', 'emp_edificacao'], semSocios: true,
     empTitulo: 'MEI que vamos abrir', rotulos: { emp_nome: 'Nome desejado para o MEI', emp_fantasia: 'Nome fantasia (se já tiver)', emp_endereco: 'Endereço onde vai trabalhar', emp_atividade: 'O que você vai fazer' } },
   // 16/11/2026 (usuário): sociedade unipessoal de advocacia — abertura com UM titular (o advogado), sem sócios 2/3
-  { v: 'Abrir sociedade unipessoal de advocacia', titulo: 'Abrir sociedade unipessoal de advocacia', desc: 'Sociedade individual de advocacia', esconde: ['emp_cnpj', 'emp_regime'], semSocios: true,
+  { v: 'Abrir sociedade unipessoal de advocacia', titulo: 'Abrir sociedade unipessoal de advocacia', desc: 'Sociedade individual de advocacia', esconde: ['emp_cnpj', 'emp_regime', 'emp_atividade'], semSocios: true,
     empTitulo: 'Sociedade que vamos abrir', rotulos: { emp_nome: 'Nome desejado (ex.: Fulano de Tal Sociedade Individual de Advocacia)', emp_fantasia: 'Nome fantasia (se já tiver)', emp_endereco: 'Endereço onde a sociedade vai funcionar', emp_atividade: 'Áreas de atuação' } },
   { v: 'Trocar de contador', titulo: 'Trocar de contador', desc: 'Já tenho empresa com CNPJ', esconde: [] },
   { v: 'Deixar de ser MEI', titulo: 'Deixar de ser MEI', desc: 'Meu MEI vai virar ME/LTDA', esconde: [], rotulos: { emp_nome: 'Nome atual do MEI', emp_cnpj: 'CNPJ do MEI' } },
@@ -31,6 +31,11 @@ const NECESSIDADES: Nec[] = [
 const necDe = (v: unknown) => NECESSIDADES.find(n => n.v.toLowerCase() === String(v ?? '').trim().toLowerCase()) ?? NECESSIDADES.find(n => n.v === 'Outro')!
 const ehMei = (n: Nec | null) => n?.v === 'Abrir MEI'
 const ehAdv = (n: Nec | null) => n?.v === 'Abrir sociedade unipessoal de advocacia'
+// titular/sócio 1 pode ser outra pessoa (não quem preenche): sociedades com sócios e a sociedade de advocacia
+const titularPodeSerOutro = (n: Nec | null) => !n?.semSocios || ehAdv(n)
+// 16/11/2026 (usuário): proprietário do imóvel sai de todos; inscrição imobiliária, e-mail e telefone obrigatórios
+const SEM_PROPRIETARIO = ['emp_proprietario_nome', 'emp_proprietario_cpf']
+const OBRIGATORIOS_EMP = ['emp_inscricao_imobiliaria', 'emp_email', 'emp_telefone']
 
 // Anexo simples (comprovante de endereço): só guarda o arquivo, não lê dados
 function ArquivoUpload({ titulo, info, enviando, onFile, dica, opcional }: { titulo: string; info: string | null; enviando: boolean; onFile: (f: File) => void; dica: string; opcional?: boolean }) {
@@ -218,12 +223,19 @@ export default function FichaPublica({ api }: { api: string }) {
         !String(emp.emp_cidade_estado ?? '').split('/').join('').trim() && 'a cidade da empresa', !senhaGov.trim() && 'a senha do gov.br'].filter(Boolean)  // comprovante de endereço é opcional (16/11/2026)
       if (falta.length) { alert(`Falta: ${falta.join(', ')}.`); return }
     }
-    const outro1 = !nec.semSocios && socio1Outro
-    const faltaCnh = [!cnh[0] && (ehMei(nec) ? 'o documento com foto' : 'a sua CNH'), outro1 && !cnh[1] && 'a CNH do Sócio 1', !nec.semSocios && s2 && !cnh[2] && 'a CNH do Sócio 2', !nec.semSocios && s3 && !cnh[3] && 'a CNH do Sócio 3'].filter(Boolean)
+    const outro1 = titularPodeSerOutro(nec) && socio1Outro
+    // 16/11/2026: inscrição imobiliária, e-mail e telefone obrigatórios (formulário completo)
+    if (!ehMei(nec)) {
+      const nomes: Record<string, string> = { emp_inscricao_imobiliaria: 'a inscrição imobiliária', emp_email: 'o e-mail', emp_telefone: 'o telefone' }
+      const falta = OBRIGATORIOS_EMP.filter(k => !nec.esconde.includes(k) && !String(emp[k] ?? '').trim()).map(k => nomes[k])
+      if (falta.length) { alert(`Falta: ${falta.join(', ')}.`); return }
+    }
+    const faltaCnh = [!cnh[0] && (ehMei(nec) ? 'o documento com foto' : 'a sua CNH'), outro1 && !cnh[1] && (nec.semSocios ? 'a CNH do titular' : 'a CNH do Sócio 1'), !nec.semSocios && s2 && !cnh[2] && 'a CNH do Sócio 2', !nec.semSocios && s3 && !cnh[3] && 'a CNH do Sócio 3'].filter(Boolean)
     if (faltaCnh.length) { alert(`Falta anexar ${faltaCnh.join(', ')}.`); return }
     setSaving(true)
     const ativos = [true, !nec.semSocios && s2, !nec.semSocios && s3]
     const sociosOut = socios.map((s, i) => ativos[i] ? s : {})
+    if (nec.semSocios && outro1) sociosOut[0] = { ...sociosOut[0], participacao: 100 }  // titular único (advogado) = 100%
     if (!outro1) {
       // sócio 1 = quem está preenchendo: dados pessoais vêm de "Seus dados" (e da CNH dele)
       const b: Obj = { ...sociosOut[0], nome_completo: cli.cli_nome_completo }
@@ -330,7 +342,8 @@ export default function FichaPublica({ api }: { api: string }) {
         <Secao titulo="Seus dados">
           <div className="grid sm:grid-cols-2 gap-3">
             <CnhUpload titulo="Sua CNH (carteira de motorista)" info={cnh[0] ?? null} enviando={cnhEnv === 0} onFile={f => enviarCnh(0, f)} />
-            {CLI_FIELDS.filter(([k]) => !(k in CNH_CLI)).map(([k, label, type]) => (
+            {/* 16/11/2026 (usuário): título de eleitor some quando já tem o nº do recibo do IRPF */}
+            {CLI_FIELDS.filter(([k]) => !(k in CNH_CLI) && !(k === 'cli_titulo_eleitor' && String(cli.cli_recibo_irpf ?? '').trim())).map(([k, label, type]) => (
               <SmartField key={k} label={label} type={type}
                 value={(cli[k] as string) || ''}
                 onChange={v => setCliK(k, v)}
@@ -347,32 +360,26 @@ export default function FichaPublica({ api }: { api: string }) {
             </p>
           )}
           <div className="grid sm:grid-cols-2 gap-3">
-            {EMP_FIELDS.filter(([k]) => !nec.esconde.includes(k)).map(([k, label, type]) => (
-              <SmartField key={k} label={nec.rotulos?.[k] ?? label} type={type}
+            {/* 16/11/2026 (usuário): sem proprietário do imóvel (nome/CPF) em nenhum serviço; inscrição imobiliária, e-mail e telefone obrigatórios */}
+            {EMP_FIELDS.filter(([k]) => !nec.esconde.includes(k) && !SEM_PROPRIETARIO.includes(k)).map(([k, label, type]) => (
+              <SmartField key={k} label={(nec.rotulos?.[k] ?? label) + (OBRIGATORIOS_EMP.includes(k) ? ' *' : '')} type={type}
                 value={(emp[k] as string) || ''}
                 onChange={v => onEmpChange(k, v)}
                 onCEPFill={type === 'cep' ? makeCEPFill(setEmpK, 'emp_') : undefined}
               />
             ))}
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-gray-400 mb-1.5">Usa gás GLP?</label>
-              <div className="flex gap-2">
-                {[['Sim', true], ['Não', false]].map(([l, val]) => (
-                  <button key={String(l)} type="button" onClick={() => setEmpK('emp_usa_glp', val)} className="flex-1 h-11 rounded-xl text-sm font-bold"
-                    style={{ background: emp.emp_usa_glp === val ? LARANJA : '#fff', color: emp.emp_usa_glp === val ? '#fff' : '#475569', border: '1px solid #cbd5e1' }}>{l as string}</button>
-                ))}
-              </div>
-            </div>
+            {/* 16/11/2026 (usuário): pergunta "Usa gás GLP?" retirada */}
           </div>
         </Secao>
 
         <Secao titulo={nec.semSocios ? (ehMei(nec) ? 'Titular do MEI' : 'Titular (advogado)') : 'Sócio 1'}>
-          {!nec.semSocios && (
-            <label className="flex items-center gap-2 mb-3 cursor-pointer"><input type="checkbox" checked={!socio1Outro} onChange={e => setSocio1Outro(!e.target.checked)} className="w-4 h-4 accent-[#F47920]" /><span className="text-sm text-gray-300">Eu sou o sócio 1 (meus dados acima)</span></label>
+          {/* 16/11/2026 (usuário): no Titular (advogado) também dá para marcar que é a pessoa já listada acima */}
+          {titularPodeSerOutro(nec) && (
+            <label className="flex items-center gap-2 mb-3 cursor-pointer"><input type="checkbox" checked={!socio1Outro} onChange={e => setSocio1Outro(!e.target.checked)} className="w-4 h-4 accent-[#F47920]" /><span className="text-sm text-gray-300">{nec.semSocios ? 'Eu sou o titular (meus dados acima)' : 'Eu sou o sócio 1 (meus dados acima)'}</span></label>
           )}
           <div className="grid sm:grid-cols-2 gap-3">
-            {socio1Outro && !nec.semSocios && <CnhUpload titulo="CNH do Sócio 1" info={cnh[1] ?? null} enviando={cnhEnv === 1} onFile={f => enviarCnh(1, f)} />}
-            {SOCIO_FIELDS.filter(([k]) => !(k in CNH_SOC) && ((socio1Outro && !nec.semSocios) || !['nome_completo', 'estado_civil', 'recibo_irpf', 'titulo_eleitor', 'senha_gov'].includes(k)) && !(nec.semSocios && k === 'participacao')).map(([k, label, type]) => (
+            {socio1Outro && titularPodeSerOutro(nec) && <CnhUpload titulo={nec.semSocios ? 'CNH do titular' : 'CNH do Sócio 1'} info={cnh[1] ?? null} enviando={cnhEnv === 1} onFile={f => enviarCnh(1, f)} />}
+            {SOCIO_FIELDS.filter(([k]) => !(k in CNH_SOC) && ((socio1Outro && titularPodeSerOutro(nec)) || !['nome_completo', 'estado_civil', 'recibo_irpf', 'titulo_eleitor', 'senha_gov'].includes(k)) && !(nec.semSocios && k === 'participacao') && !(k === 'titulo_eleitor' && String(socios[0]?.recibo_irpf ?? '').trim())).map(([k, label, type]) => (
               <SmartField key={k} label={label} type={type}
                 value={(socios[0]?.[k] as string) || ''}
                 onChange={v => setSocioK(0, k, v)}
@@ -383,10 +390,10 @@ export default function FichaPublica({ api }: { api: string }) {
 
         {!nec.semSocios && <>
         <label className="flex items-center gap-2 mb-4 cursor-pointer"><input type="checkbox" checked={s2} onChange={e => setS2(e.target.checked)} className="w-4 h-4 accent-[#F47920]" /><span className="text-sm text-gray-300">Adicionar Sócio 2</span></label>
-        {s2 && <Secao titulo="Sócio 2"><div className="grid sm:grid-cols-2 gap-3"><CnhUpload titulo="CNH do Sócio 2" info={cnh[2] ?? null} enviando={cnhEnv === 2} onFile={f => enviarCnh(2, f)} />{SOCIO_FIELDS.filter(([k]) => !(k in CNH_SOC)).map(([k, label, type]) => <SmartField key={k} label={label} type={type} value={(socios[1]?.[k] as string) || ''} onChange={v => setSocioK(1, k, v)} />)}</div></Secao>}
+        {s2 && <Secao titulo="Sócio 2"><div className="grid sm:grid-cols-2 gap-3"><CnhUpload titulo="CNH do Sócio 2" info={cnh[2] ?? null} enviando={cnhEnv === 2} onFile={f => enviarCnh(2, f)} />{SOCIO_FIELDS.filter(([k]) => !(k in CNH_SOC) && !(k === 'titulo_eleitor' && String(socios[1]?.recibo_irpf ?? '').trim())).map(([k, label, type]) => <SmartField key={k} label={label} type={type} value={(socios[1]?.[k] as string) || ''} onChange={v => setSocioK(1, k, v)} />)}</div></Secao>}
 
         <label className="flex items-center gap-2 mb-4 cursor-pointer"><input type="checkbox" checked={s3} onChange={e => setS3(e.target.checked)} className="w-4 h-4 accent-[#F47920]" /><span className="text-sm text-gray-300">Adicionar Sócio 3</span></label>
-        {s3 && <Secao titulo="Sócio 3"><div className="grid sm:grid-cols-2 gap-3"><CnhUpload titulo="CNH do Sócio 3" info={cnh[3] ?? null} enviando={cnhEnv === 3} onFile={f => enviarCnh(3, f)} />{SOCIO_FIELDS.filter(([k]) => !(k in CNH_SOC)).map(([k, label, type]) => <SmartField key={k} label={label} type={type} value={(socios[2]?.[k] as string) || ''} onChange={v => setSocioK(2, k, v)} />)}</div></Secao>}
+        {s3 && <Secao titulo="Sócio 3"><div className="grid sm:grid-cols-2 gap-3"><CnhUpload titulo="CNH do Sócio 3" info={cnh[3] ?? null} enviando={cnhEnv === 3} onFile={f => enviarCnh(3, f)} />{SOCIO_FIELDS.filter(([k]) => !(k in CNH_SOC) && !(k === 'titulo_eleitor' && String(socios[2]?.recibo_irpf ?? '').trim())).map(([k, label, type]) => <SmartField key={k} label={label} type={type} value={(socios[2]?.[k] as string) || ''} onChange={v => setSocioK(2, k, v)} />)}</div></Secao>}
         </>}
 
         {/* 16/11/2026 (usuário): sociedade unipessoal de advocacia — dados da OAB + 2 perguntas (vão como anotação do cliente) */}

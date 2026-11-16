@@ -102,7 +102,9 @@ async function criarNoOnboarding(linkId: string) {
   const txt = (v: unknown) => String(v ?? '').trim()
   const necessidade = txt(l.necessidade) || txt(d.necessidade) || 'Trocar de contador' // a escolhida pela equipe vale mais
   const cnhs = Array.isArray(d.cli_cnh_arquivos) ? (d.cli_cnh_arquivos as unknown[]).map(String) : []
-  delete d.necessidade; delete d.cli_cnh_arquivos
+  // 16/11/2026: link de MEI também manda o comprovante de endereço
+  const comps = Array.isArray(d.cli_comprovante_arquivos) ? (d.cli_comprovante_arquivos as unknown[]).map(String) : []
+  delete d.necessidade; delete d.cli_cnh_arquivos; delete d.cli_comprovante_arquivos
   const payload: Record<string, unknown> = { ...d }
   if (l.senha_gov) payload.cli_senha_gov = l.senha_gov
 
@@ -123,7 +125,9 @@ async function criarNoOnboarding(linkId: string) {
   leadId = lead.id as string
   await pool.query(`UPDATE cadastro_links SET lead_id = $2 WHERE id = $1`, [linkId, leadId])
   const clienteId = await saveCliente({ ...payload, lead_id: leadId, socios: (d.socios as Record<string, unknown>[]) ?? [] }, lead.empresa_id ?? undefined) as string
-  for (const [i, url] of cnhs.entries()) await addArquivo(clienteId, `CNH ${i + 1} (link avulso)`, url).catch(() => {})
+  const doc = necessidade === 'Abrir MEI' ? 'Documento com foto' : 'CNH'
+  for (const [i, url] of cnhs.entries()) await addArquivo(clienteId, `${doc} ${i + 1} (link avulso)`, url).catch(() => {})
+  for (const [i, url] of comps.entries()) await addArquivo(clienteId, `Comprovante de endereço ${i + 1} (link avulso)`, url).catch(() => {})
   await addAtividade(leadId, `Cadastro feito pelo link avulso (${txt(l.destinatario)}) — sem passar pelo comercial`, 'Cliente (link)').catch(() => {})
   await iniciarOnboarding(leadId, categoriaFromInteresse(necessidade) ?? 'trocar-de-contador')
 }

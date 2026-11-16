@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getClienteByToken, saveCliente } from '@/lib/clientes'
+import { getClienteByToken, saveCliente, addArquivo } from '@/lib/clientes'
 import { addAtividade } from '@/lib/leads'
 import pool from '@/lib/db'
 
@@ -34,11 +34,18 @@ export async function POST(req: NextRequest, { params }: { params: { token: stri
   delete body.senha_gov
   const necessidade = typeof body.necessidade === 'string' ? body.necessidade.trim() : ''
   delete body.necessidade
+  // 16/11/2026: anexos do formulário (documento com foto / CNH e comprovante de endereço) vão para os arquivos do cliente
+  const anexos: [string, string][] = [
+    ...(Array.isArray(body.cli_cnh_arquivos) ? body.cli_cnh_arquivos : []).map((u: unknown, i: number) => [`${necessidade === 'Abrir MEI' ? 'Documento com foto' : 'CNH'} ${i + 1} (link)`, String(u)] as [string, string]),
+    ...(Array.isArray(body.cli_comprovante_arquivos) ? body.cli_comprovante_arquivos : []).map((u: unknown, i: number) => [`Comprovante de endereço ${i + 1} (link)`, String(u)] as [string, string]),
+  ]
+  delete body.cli_cnh_arquivos; delete body.cli_comprovante_arquivos
   const payload: Record<string, unknown> = { ...body, id }
   if (senhaGov) payload.cli_senha_gov = senhaGov
   else payload.cli_senha_gov = (existing as Record<string, unknown>).cli_senha_gov ?? null
   // Garante que só atualiza o cliente do token
   await saveCliente(payload)
+  for (const [nome, url] of anexos) await addArquivo(id, nome, url).catch(() => {})
   // Avisa no lead do comercial que o cliente preencheu pelo link (para gerar o contrato)
   const leadId = (existing as { lead_id?: string }).lead_id
   if (leadId) {

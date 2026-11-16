@@ -20,6 +20,8 @@ export default function LinkAvulsoModal({ onClose, onCriado, onboardingPadrao = 
 
   async function gerar() {
     if (!destinatario.trim()) { alert('Informe para quem é o link.'); return }
+    // 16/11/2026 (usuário): quem escolhe o serviço é a equipe, ao gerar o link — o cliente não escolhe
+    if (!necessidade) { alert('Escolha o serviço do link.'); return }
     setSalvando(true)
     try {
       const r = await fetch('/api/cadastro-links', {
@@ -54,10 +56,10 @@ export default function LinkAvulsoModal({ onClose, onCriado, onboardingPadrao = 
                   className="w-full h-11 px-3 rounded-xl text-sm text-white placeholder-gray-600 outline-none" style={campo} />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-400 mb-1.5">Serviço</label>
+                <label className="block text-xs font-semibold text-gray-400 mb-1.5">Serviço <span className="text-red-400">*</span></label>
                 <select value={necessidade} onChange={e => setNecessidade(e.target.value)}
                   className="w-full h-11 px-3 rounded-xl text-sm text-white outline-none cursor-pointer" style={campo}>
-                  <option value="" style={{ background: '#13111f' }}>O cliente escolhe no formulário</option>
+                  <option value="" disabled style={{ background: '#13111f' }}>Escolha o serviço…</option>
                   {NECESSIDADES.map(n => <option key={n} value={n} style={{ background: '#13111f' }}>{n}</option>)}
                 </select>
               </div>

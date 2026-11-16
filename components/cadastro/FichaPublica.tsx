@@ -20,9 +20,30 @@ const NECESSIDADES: Nec[] = [
   { v: 'Trocar de contador', titulo: 'Trocar de contador', desc: 'Já tenho empresa com CNPJ', esconde: [] },
   { v: 'Deixar de ser MEI', titulo: 'Deixar de ser MEI', desc: 'Meu MEI vai virar ME/LTDA', esconde: [], rotulos: { emp_nome: 'Nome atual do MEI', emp_cnpj: 'CNPJ do MEI' } },
   { v: 'BPO Financeiro', titulo: 'BPO Financeiro', desc: 'Gestão financeira da empresa', esconde: [] },
+  { v: 'Atualização', titulo: 'Atualização cadastral', desc: 'Atualizar os dados da empresa', esconde: [] },
   { v: 'Outro', titulo: 'Outro serviço', desc: 'Alteração, regularização…', esconde: [] },
 ]
-const necDe = (v: unknown) => NECESSIDADES.find(n => n.v.toLowerCase() === String(v ?? '').trim().toLowerCase()) ?? null
+// 16/11/2026 (usuário): o CLIENTE não escolhe mais o serviço — vale o que a equipe escolheu ao gerar o link
+// (ou o interesse do lead). Sem nenhum, abre a ficha completa ("Outro").
+const necDe = (v: unknown) => NECESSIDADES.find(n => n.v.toLowerCase() === String(v ?? '').trim().toLowerCase()) ?? NECESSIDADES.find(n => n.v === 'Outro')!
+const ehMei = (n: Nec | null) => n?.v === 'Abrir MEI'
+
+// Anexo simples (comprovante de endereço): só guarda o arquivo, não lê dados
+function ArquivoUpload({ titulo, info, enviando, onFile, dica }: { titulo: string; info: string | null; enviando: boolean; onFile: (f: File) => void; dica: string }) {
+  return (
+    <div className="sm:col-span-2 rounded-xl p-3" style={{ background: info ? 'rgba(34,197,94,0.08)' : 'rgba(11,188,212,0.08)', border: `1px dashed ${info ? 'rgba(34,197,94,0.5)' : 'rgba(11,188,212,0.5)'}` }}>
+      <p className="text-xs font-bold text-white mb-1">{titulo} <span className="text-red-400">*</span></p>
+      <p className="text-[11px] text-gray-400 mb-2">{dica}</p>
+      <label className="inline-flex items-center gap-2 h-9 px-3 rounded-lg text-xs font-bold text-white cursor-pointer" style={{ background: info ? '#16a34a' : '#0BBCD4' }}>
+        {enviando ? <Loader2 size={14} className="animate-spin" /> : info ? <Check size={14} /> : <Upload size={14} />}
+        {enviando ? 'Enviando…' : info ? 'Enviado — trocar' : 'Anexar arquivo'}
+        <input type="file" accept="image/*,application/pdf" className="hidden" disabled={enviando}
+          onChange={e => { const f = e.target.files?.[0]; if (f) onFile(f); e.target.value = '' }} />
+      </label>
+      {info && <p className="text-[11px] text-gray-400 mt-1.5">{info}</p>}
+    </div>
+  )
+}
 
 function makeCEPFill(setter: (k: string, v: unknown) => void, prefix: string) {
   return (data: CEPData) => {
@@ -48,14 +69,14 @@ const CNH_CLI: Record<string, string> = { cli_rg: 'rg', cli_cpf: 'cpf', cli_nasc
 const CNH_SOC: Record<string, string> = { rg: 'rg', cpf: 'cpf', nascimento: 'nascimento', nome_pai: 'pai', nome_mae: 'mae' }
 type CnhInfo = { nome: string; lida: boolean }
 
-function CnhUpload({ titulo, info, enviando, onFile }: { titulo: string; info: CnhInfo | null; enviando: boolean; onFile: (f: File) => void }) {
+function CnhUpload({ titulo, info, enviando, onFile, dica }: { titulo: string; info: CnhInfo | null; enviando: boolean; onFile: (f: File) => void; dica?: string }) {
   return (
     <div className="sm:col-span-2 rounded-xl p-3" style={{ background: info ? 'rgba(34,197,94,0.08)' : 'rgba(11,188,212,0.08)', border: `1px dashed ${info ? 'rgba(34,197,94,0.5)' : 'rgba(11,188,212,0.5)'}` }}>
       <p className="text-xs font-bold text-white mb-1">{titulo} <span className="text-red-400">*</span></p>
-      <p className="text-[11px] text-gray-400 mb-2">Foto nítida (frente e verso, aberta) ou PDF da CNH digital. RG, CPF, nascimento e filiação saem dela — não precisa digitar.</p>
+      <p className="text-[11px] text-gray-400 mb-2">{dica ?? 'Foto nítida (frente e verso, aberta) ou PDF da CNH digital. RG, CPF, nascimento e filiação saem dela — não precisa digitar.'}</p>
       <label className="inline-flex items-center gap-2 h-9 px-3 rounded-lg text-xs font-bold text-white cursor-pointer" style={{ background: info ? '#16a34a' : '#0BBCD4' }}>
         {enviando ? <Loader2 size={14} className="animate-spin" /> : info ? <Check size={14} /> : <Upload size={14} />}
-        {enviando ? 'Enviando…' : info ? 'CNH enviada — trocar' : 'Anexar CNH'}
+        {enviando ? 'Enviando…' : info ? 'Documento enviado — trocar' : 'Anexar documento'}
         <input type="file" accept="image/*,application/pdf" className="hidden" disabled={enviando}
           onChange={e => { const f = e.target.files?.[0]; if (f) onFile(f); e.target.value = '' }} />
       </label>
@@ -85,6 +106,9 @@ export default function FichaPublica({ api }: { api: string }) {
   const [socio1Outro, setSocio1Outro] = useState(false)
   const [cnpjAviso, setCnpjAviso] = useState(false)
   const [cnpjPerguntado, setCnpjPerguntado] = useState('')
+  const [comp, setComp] = useState<string | null>(null)        // comprovante de endereço (MEI): nome do arquivo
+  const [compUrls, setCompUrls] = useState<string[]>([])
+  const [compEnv, setCompEnv] = useState(false)
 
   useEffect(() => {
     fetch(api).then(async r => {
@@ -129,6 +153,20 @@ export default function FichaPublica({ api }: { api: string }) {
     finally { setCnhEnv(null) }
   }
 
+  // Comprovante de endereço (MEI): mesmo envio de arquivo da CNH, sem ler dados
+  async function enviarComprovante(f: File) {
+    setCompEnv(true)
+    try {
+      const fd = new FormData(); fd.append('file', f); fd.append('quem', 'Comprovante de endereço')
+      const r = await fetch(`${api}/cnh`, { method: 'POST', body: fd })
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok) { alert(j.error || 'Erro ao enviar o comprovante.'); return }
+      if (j.url) setCompUrls(u => [...u, j.url])
+      setComp(f.name)
+    } catch { alert('Erro ao enviar o comprovante. Tente de novo.') }
+    finally { setCompEnv(false) }
+  }
+
   // CNPJ digitado (fora abertura): oferece preencher sozinho pelo cartão CNPJ da Receita
   async function onEmpChange(k: string, v: unknown) {
     setEmpK(k, v)
@@ -148,9 +186,15 @@ export default function FichaPublica({ api }: { api: string }) {
   }
 
   async function enviar() {
-    if (!nec) { alert('Escolha primeiro o que você precisa (no início do formulário).'); window.scrollTo({ top: 0, behavior: 'smooth' }); return }
+    if (!nec) return
+    if (ehMei(nec)) {
+      const falta = [!cnh[0] && 'anexar o documento com foto', !String(cli.cli_nome_completo ?? '').trim() && 'o nome completo',
+        !String(cli.cli_endereco ?? '').trim() && 'o endereço', !String(emp.emp_atividade ?? '').trim() && 'as atividades que vai prestar', !String(emp.emp_capital_social ?? '').trim() && 'o capital social',
+        !comp && 'anexar o comprovante de endereço', !senhaGov.trim() && 'a senha do gov.br'].filter(Boolean)
+      if (falta.length) { alert(`Falta: ${falta.join(', ')}.`); return }
+    }
     const outro1 = !nec.semSocios && socio1Outro
-    const faltaCnh = [!cnh[0] && 'a sua CNH', outro1 && !cnh[1] && 'a CNH do Sócio 1', !nec.semSocios && s2 && !cnh[2] && 'a CNH do Sócio 2', !nec.semSocios && s3 && !cnh[3] && 'a CNH do Sócio 3'].filter(Boolean)
+    const faltaCnh = [!cnh[0] && (ehMei(nec) ? 'o documento com foto' : 'a sua CNH'), outro1 && !cnh[1] && 'a CNH do Sócio 1', !nec.semSocios && s2 && !cnh[2] && 'a CNH do Sócio 2', !nec.semSocios && s3 && !cnh[3] && 'a CNH do Sócio 3'].filter(Boolean)
     if (faltaCnh.length) { alert(`Falta anexar ${faltaCnh.join(', ')}.`); return }
     setSaving(true)
     const ativos = [true, !nec.semSocios && s2, !nec.semSocios && s3]
@@ -165,7 +209,7 @@ export default function FichaPublica({ api }: { api: string }) {
     }
     const r = await fetch(api, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...cli, ...emp, ...(nec ? Object.fromEntries(nec.esconde.map(k => [k, emp[k] ?? null])) : {}), socios: sociosOut, senha_gov: senhaGov, necessidade: nec?.v ?? null, ...(cnhUrls.length ? { cli_cnh_arquivos: cnhUrls } : {}) }),
+      body: JSON.stringify({ ...cli, ...emp, ...(nec ? Object.fromEntries(nec.esconde.map(k => [k, emp[k] ?? null])) : {}), socios: sociosOut, senha_gov: senhaGov, necessidade: nec?.v ?? null, ...(cnhUrls.length ? { cli_cnh_arquivos: cnhUrls } : {}), ...(compUrls.length ? { cli_comprovante_arquivos: compUrls } : {}) }),
     })
     setSaving(false)
     if (r.ok) setEnviado(true)
@@ -199,21 +243,58 @@ export default function FichaPublica({ api }: { api: string }) {
           <p className="text-gray-500 text-sm text-center mt-1">Preencha seus dados abaixo. Leva poucos minutos.</p>
         </div>
 
-        <Secao titulo="O que você precisa?">
-          <div className="grid grid-cols-2 gap-2">
-            {NECESSIDADES.map(n => (
-              <button key={n.v} type="button" onClick={() => setNec(n)}
-                className="rounded-xl p-3 text-left transition-colors"
-                style={{ background: nec?.v === n.v ? 'rgba(11,188,212,0.18)' : 'rgba(255,255,255,0.04)', border: `1px solid ${nec?.v === n.v ? '#0BBCD4' : 'rgba(255,255,255,0.10)'}` }}>
-                <span className="block text-sm font-bold text-white">{n.titulo}</span>
-                <span className="block text-[11px] text-gray-400 mt-0.5">{n.desc}</span>
-              </button>
-            ))}
+        {/* 16/11/2026: o serviço vem do link (a equipe escolhe) — o cliente só vê, não troca */}
+        {nec && nec.v !== 'Outro' && (
+          <div className="rounded-xl px-4 py-3 mb-4 text-center" style={{ background: 'rgba(11,188,212,0.10)', border: '1px solid rgba(11,188,212,0.35)' }}>
+            <span className="text-[11px] uppercase tracking-wider text-gray-400">Cadastro para</span>
+            <span className="block text-base font-black text-white">{nec.titulo}</span>
           </div>
-          {!nec && <p className="text-xs text-gray-500 mt-3">Escolha uma opção para ver os campos do seu cadastro.</p>}
-        </Secao>
+        )}
 
-        {nec && <>
+        {/* 16/11/2026 (usuário): Abrir MEI pede SÓ: nome completo, endereço, documento com foto, atividades,
+            comprovante de endereço e senha gov.br */}
+        {ehMei(nec) && <>
+        <Secao titulo="Seus dados">
+          <div className="grid sm:grid-cols-2 gap-3">
+            <CnhUpload titulo="Documento com foto (CNH ou RG)" info={cnh[0] ?? null} enviando={cnhEnv === 0} onFile={f => enviarCnh(0, f)}
+              dica="Foto nítida (frente e verso) ou PDF do documento. CPF e demais dados saem dele — não precisa digitar." />
+            <div className="sm:col-span-2">
+              <SmartField label="Nome completo" type="nome" value={(cli.cli_nome_completo as string) || ''} onChange={v => setCliK('cli_nome_completo', v)} />
+            </div>
+          </div>
+        </Secao>
+        <Secao titulo="Seu endereço">
+          <div className="grid sm:grid-cols-2 gap-3">
+            {CLI_FIELDS.filter(([k]) => ['cli_cep', 'cli_endereco', 'cli_bairro', 'cli_cidade_estado'].includes(k)).map(([k, label, type]) => (
+              <SmartField key={k} label={label} type={type} value={(cli[k] as string) || ''} onChange={v => setCliK(k, v)}
+                onCEPFill={type === 'cep' ? makeCEPFill(setCliK, 'cli_') : undefined} />
+            ))}
+            <ArquivoUpload titulo="Comprovante de endereço" info={comp} enviando={compEnv} onFile={enviarComprovante}
+              dica="Conta de luz, água, telefone ou internet recente (foto ou PDF)." />
+          </div>
+        </Secao>
+        <Secao titulo="Atividades">
+          <label className="block text-xs font-semibold text-gray-400 mb-1.5">Quais atividades você vai prestar? <span className="text-red-400">*</span></label>
+          <textarea value={(emp.emp_atividade as string) || ''} onChange={e => setEmpK('emp_atividade', e.target.value)} rows={4}
+            placeholder="Ex.: manicure e pedicure; venda de cosméticos; design de sobrancelhas"
+            className="w-full rounded-xl p-3 text-sm text-white placeholder-gray-600 outline-none"
+            style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.10)' }} />
+          <div className="mt-3 sm:w-1/2">
+            <SmartField label="Capital social (R$)" type="dinheiro" value={(emp.emp_capital_social as string) || ''} onChange={v => setEmpK('emp_capital_social', v)} />
+          </div>
+        </Secao>
+        <Secao titulo="Acesso gov.br">
+          <p className="text-xs text-gray-400 mb-3">Sua senha do gov.br é guardada com segurança e fica visível apenas para a coordenação do escritório. Não aparece no cadastro.</p>
+          <SmartField label="Senha do gov.br" type="text" value={senhaGov} onChange={v => setSenhaGov(v as string)} />
+        </Secao>
+        <button onClick={enviar} disabled={saving}
+          className="w-full h-12 font-bold text-white rounded-xl flex items-center justify-center gap-2 disabled:opacity-60 mt-2"
+          style={{ background: 'linear-gradient(135deg, #0BBCD4, #0999ae)' }}>
+          {saving ? <Loader2 size={18} className="animate-spin" /> : 'Enviar cadastro'}
+        </button>
+        </>}
+
+        {nec && !ehMei(nec) && <>
         <Secao titulo="Seus dados">
           <div className="grid sm:grid-cols-2 gap-3">
             <CnhUpload titulo="Sua CNH (carteira de motorista)" info={cnh[0] ?? null} enviando={cnhEnv === 0} onFile={f => enviarCnh(0, f)} />

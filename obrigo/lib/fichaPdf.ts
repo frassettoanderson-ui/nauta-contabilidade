@@ -193,7 +193,7 @@ export async function gerarFichaPdf(
 }
 
 // Ficha resumida da ABERTURA DE MEI (16/11/2026): só o necessário para registrar o MEI, em 1 página.
-// Empresário (sócio 1 = titular) · MEI (endereço, atividades, capital, contato) · documentos anexados. Sem senha gov.br.
+// Empresário (sócio 1 = titular, dados da CNH + senha gov.br) · MEI (endereço, atividades, capital, contato) · documentos anexados.
 function fichaMeiResumida(
   doc: import('jspdf').jsPDF,
   autoTable: typeof import('jspdf-autotable').default,
@@ -221,7 +221,10 @@ function fichaMeiResumida(
     ['CPF', t?.cpf ? doc0(t.cpf) : '—'],
     ['RG', s(t?.rg)],
     ['Nascimento', s(t?.nascimento)],
+    ['Nome do pai', s(t?.nomePai)],
     ['Nome da mãe', s(t?.nomeMae)],
+    // 16/11/2026 (usuário): a senha gov.br vai na ficha da abertura (uso interno, para registrar o MEI)
+    ['Senha gov.br', s(t?.senhaGov)],
   ]);
   const endereco = [`${s(e.logradouro)}${e.numeroEndereco ? `, ${e.numeroEndereco}` : ''}`, e.complemento, e.bairro].filter((x) => x && x !== '—').join(' — ');
   secao('MEI', [

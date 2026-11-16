@@ -90,6 +90,15 @@ export async function salvarPorToken(token: string, dados: Record<string, unknow
   return true
 }
 
+// 16/11/2026: dados da OAB (sociedade unipessoal de advocacia) — não há colunas no cadastro; vão como anotação do lead
+export function textoOab(o: unknown): string | null {
+  if (!o || typeof o !== 'object') return null
+  const x = o as Record<string, string>
+  if (!x.numero && !x.emDia && !x.associado) return null
+  const data = x.data ? ` (inscrito em ${String(x.data).split('-').reverse().join('/')})` : ''
+  return `Dados da OAB (link de cadastro): inscrição nº ${x.numero || '—'}/${x.seccional || '—'}${data} · Em dia com a anuidade e obrigações da OAB: ${x.emDia || '—'} · Associado a escritório de contabilidade: ${x.associado || '—'}${x.associado === 'Sim' && x.qual ? ` (${x.qual})` : ''}`
+}
+
 // Link com onboarding: 1º envio cria lead (Fechado, origem "Link avulso") + cliente e põe no Onboarding;
 // reenvio só atualiza o cadastro do cliente já criado.
 async function criarNoOnboarding(linkId: string) {
@@ -104,7 +113,8 @@ async function criarNoOnboarding(linkId: string) {
   const cnhs = Array.isArray(d.cli_cnh_arquivos) ? (d.cli_cnh_arquivos as unknown[]).map(String) : []
   // 16/11/2026: link de MEI também manda o comprovante de endereço
   const comps = Array.isArray(d.cli_comprovante_arquivos) ? (d.cli_comprovante_arquivos as unknown[]).map(String) : []
-  delete d.necessidade; delete d.cli_cnh_arquivos; delete d.cli_comprovante_arquivos
+  const oabTxt = textoOab(d.oab_info)
+  delete d.necessidade; delete d.cli_cnh_arquivos; delete d.cli_comprovante_arquivos; delete d.oab_info
   const payload: Record<string, unknown> = { ...d }
   if (l.senha_gov) payload.cli_senha_gov = l.senha_gov
 
@@ -114,6 +124,7 @@ async function criarNoOnboarding(linkId: string) {
     const cli = await getClienteByLead(leadId) as { id: string } | null
     await saveCliente({ ...payload, id: cli?.id, lead_id: leadId, socios: (d.socios as Record<string, unknown>[]) ?? [] }, cli ? undefined : (l.empresa_id ?? undefined))
     await addAtividade(leadId, 'Cliente atualizou o cadastro pelo link avulso', 'Cliente (link)').catch(() => {})
+    if (oabTxt) await addAtividade(leadId, oabTxt, 'Cliente (link)').catch(() => {})
     return
   }
   const lead = await insertLead({
@@ -128,6 +139,7 @@ async function criarNoOnboarding(linkId: string) {
   const doc = necessidade === 'Abrir MEI' ? 'Documento com foto' : 'CNH'
   for (const [i, url] of cnhs.entries()) await addArquivo(clienteId, `${doc} ${i + 1} (link avulso)`, url).catch(() => {})
   for (const [i, url] of comps.entries()) await addArquivo(clienteId, `Comprovante de endereço ${i + 1} (link avulso)`, url).catch(() => {})
+  if (oabTxt) await addAtividade(leadId, oabTxt, 'Cliente (link)').catch(() => {})
   await addAtividade(leadId, `Cadastro feito pelo link avulso (${txt(l.destinatario)}) — sem passar pelo comercial`, 'Cliente (link)').catch(() => {})
   await iniciarOnboarding(leadId, categoriaFromInteresse(necessidade) ?? 'trocar-de-contador')
 }

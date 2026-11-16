@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getClienteByToken, saveCliente, addArquivo } from '@/lib/clientes'
 import { addAtividade } from '@/lib/leads'
 import pool from '@/lib/db'
+import { textoOab } from '@/lib/cadastro-links'
 
 export const dynamic = 'force-dynamic'
 
@@ -39,7 +40,8 @@ export async function POST(req: NextRequest, { params }: { params: { token: stri
     ...(Array.isArray(body.cli_cnh_arquivos) ? body.cli_cnh_arquivos : []).map((u: unknown, i: number) => [`${necessidade === 'Abrir MEI' ? 'Documento com foto' : 'CNH'} ${i + 1} (link)`, String(u)] as [string, string]),
     ...(Array.isArray(body.cli_comprovante_arquivos) ? body.cli_comprovante_arquivos : []).map((u: unknown, i: number) => [`Comprovante de endereço ${i + 1} (link)`, String(u)] as [string, string]),
   ]
-  delete body.cli_cnh_arquivos; delete body.cli_comprovante_arquivos
+  const oabTxt = textoOab(body.oab_info)
+  delete body.cli_cnh_arquivos; delete body.cli_comprovante_arquivos; delete body.oab_info
   const payload: Record<string, unknown> = { ...body, id }
   if (senhaGov) payload.cli_senha_gov = senhaGov
   else payload.cli_senha_gov = (existing as Record<string, unknown>).cli_senha_gov ?? null
@@ -59,6 +61,7 @@ export async function POST(req: NextRequest, { params }: { params: { token: stri
       else if (atual.toLowerCase() !== necessidade.toLowerCase()) obs = ` — ATENÇÃO: o cliente marcou "${necessidade}", no comercial está "${atual}"`
     }
     await addAtividade(leadId, `Cliente preencheu o cadastro pelo link${obs}`, 'Cliente (link)').catch(() => {})
+    if (oabTxt) await addAtividade(leadId, oabTxt, 'Cliente (link)').catch(() => {})
   }
   return NextResponse.json({ ok: true })
 }

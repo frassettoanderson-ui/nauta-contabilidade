@@ -30,6 +30,7 @@ const NECESSIDADES: Nec[] = [
 // (ou o interesse do lead). Sem nenhum, abre a ficha completa ("Outro").
 const necDe = (v: unknown) => NECESSIDADES.find(n => n.v.toLowerCase() === String(v ?? '').trim().toLowerCase()) ?? NECESSIDADES.find(n => n.v === 'Outro')!
 const ehMei = (n: Nec | null) => n?.v === 'Abrir MEI'
+const ehAdv = (n: Nec | null) => n?.v === 'Abrir sociedade unipessoal de advocacia'
 
 // Anexo simples (comprovante de endereço): só guarda o arquivo, não lê dados
 function ArquivoUpload({ titulo, info, enviando, onFile, dica, opcional }: { titulo: string; info: string | null; enviando: boolean; onFile: (f: File) => void; dica: string; opcional?: boolean }) {
@@ -121,6 +122,7 @@ export default function FichaPublica({ api }: { api: string }) {
   const [comp, setComp] = useState<string | null>(null)        // comprovante de endereço (MEI): nome do arquivo
   const [compUrls, setCompUrls] = useState<string[]>([])
   const [compEnv, setCompEnv] = useState(false)
+  const [oab, setOab] = useState({ numero: '', seccional: '', data: '', emDia: '', associado: '', qual: '' })  // 16/11/2026: sociedade de advocacia
   const [numEnd, setNumEnd] = useState('')          // 16/11/2026: número do endereço da empresa (MEI) — gravado junto do endereço "Rua X, 123"
 
   useEffect(() => {
@@ -137,6 +139,7 @@ export default function FichaPublica({ api }: { api: string }) {
       if (ss[1]?.nome_completo || ss[1]?.cpf) setS2(true)
       if (ss[2]?.nome_completo || ss[2]?.cpf) setS3(true)
       setNec(necDe(d.necessidade))
+      if (d.oab_info && typeof d.oab_info === 'object') setOab(o => ({ ...o, ...(d.oab_info as Record<string, string>) }))
       setLoading(false)
     }).catch(() => { setErro('Erro ao carregar o cadastro.'); setLoading(false) })
   }, [api])
@@ -202,6 +205,12 @@ export default function FichaPublica({ api }: { api: string }) {
 
   async function enviar() {
     if (!nec) return
+    if (ehAdv(nec)) {
+      const falta = [!oab.numero.trim() && 'o nº de inscrição na OAB', oab.seccional.trim().length !== 2 && 'a seccional da OAB (UF)',
+        !oab.emDia && 'se está em dia com a OAB', !oab.associado && 'se é associado a escritório de contabilidade',
+        oab.associado === 'Sim' && !oab.qual.trim() && 'qual escritório de contabilidade'].filter(Boolean)
+      if (falta.length) { alert(`Falta: ${falta.join(', ')}.`); return }
+    }
     if (ehMei(nec)) {
       const falta = [!cnh[0] && 'anexar o documento com foto', !String(cli.cli_nome_completo ?? '').trim() && 'o nome completo',
         !String(emp.emp_endereco ?? '').trim() && 'o endereço da empresa', !numEnd.trim() && 'o número do endereço', !String(emp.emp_atividade ?? '').trim() && 'as atividades que vai prestar', !String(emp.emp_capital_social ?? '').trim() && 'o capital social', !String(emp.emp_telefone ?? '').trim() && 'o telefone', !String(emp.emp_email ?? '').trim() && 'o e-mail',
@@ -225,7 +234,7 @@ export default function FichaPublica({ api }: { api: string }) {
     }
     const r = await fetch(api, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...cli, ...emp, ...(numEnd.trim() && String(emp.emp_endereco ?? '').trim() ? { emp_endereco: `${String(emp.emp_endereco).trim()}, ${numEnd.trim()}` } : {}), ...(nec ? Object.fromEntries(nec.esconde.map(k => [k, emp[k] ?? null])) : {}), socios: sociosOut, senha_gov: senhaGov, necessidade: nec?.v ?? null, ...(cnhUrls.length ? { cli_cnh_arquivos: cnhUrls } : {}), ...(compUrls.length ? { cli_comprovante_arquivos: compUrls } : {}) }),
+      body: JSON.stringify({ ...cli, ...emp, ...(numEnd.trim() && String(emp.emp_endereco ?? '').trim() ? { emp_endereco: `${String(emp.emp_endereco).trim()}, ${numEnd.trim()}` } : {}), ...(nec ? Object.fromEntries(nec.esconde.map(k => [k, emp[k] ?? null])) : {}), socios: sociosOut, senha_gov: senhaGov, necessidade: nec?.v ?? null, ...(cnhUrls.length ? { cli_cnh_arquivos: cnhUrls } : {}), ...(compUrls.length ? { cli_comprovante_arquivos: compUrls } : {}), ...(ehAdv(nec) ? { oab_info: oab } : {}) }),
     })
     setSaving(false)
     if (r.ok) setEnviado(true)
@@ -379,6 +388,36 @@ export default function FichaPublica({ api }: { api: string }) {
         <label className="flex items-center gap-2 mb-4 cursor-pointer"><input type="checkbox" checked={s3} onChange={e => setS3(e.target.checked)} className="w-4 h-4 accent-[#F47920]" /><span className="text-sm text-gray-300">Adicionar Sócio 3</span></label>
         {s3 && <Secao titulo="Sócio 3"><div className="grid sm:grid-cols-2 gap-3"><CnhUpload titulo="CNH do Sócio 3" info={cnh[3] ?? null} enviando={cnhEnv === 3} onFile={f => enviarCnh(3, f)} />{SOCIO_FIELDS.filter(([k]) => !(k in CNH_SOC)).map(([k, label, type]) => <SmartField key={k} label={label} type={type} value={(socios[2]?.[k] as string) || ''} onChange={v => setSocioK(2, k, v)} />)}</div></Secao>}
         </>}
+
+        {/* 16/11/2026 (usuário): sociedade unipessoal de advocacia — dados da OAB + 2 perguntas (vão como anotação do cliente) */}
+        {ehAdv(nec) && (
+          <Secao titulo="Dados da OAB" subtitulo="Inscrição do advogado titular da sociedade.">
+            <div className="grid sm:grid-cols-2 gap-3">
+              <SmartField label="Nº de inscrição na OAB *" type="text" value={oab.numero} onChange={v => setOab(o => ({ ...o, numero: String(v ?? '') }))} />
+              <SmartField label="Seccional (UF) *" type="text" value={oab.seccional} onChange={v => setOab(o => ({ ...o, seccional: String(v ?? '').toUpperCase().slice(0, 2) }))} />
+              <SmartField label="Data de inscrição na OAB" type="date" value={oab.data} onChange={v => setOab(o => ({ ...o, data: String(v ?? '') }))} />
+            </div>
+            {([
+              ['emDia', 'Está em dia com a anuidade da OAB e todas as suas obrigações? *'],
+              ['associado', 'É associado a algum escritório de contabilidade? *'],
+            ] as const).map(([k, pergunta]) => (
+              <div key={k} className="mt-4">
+                <p className="text-xs font-bold mb-1.5" style={{ color: MARINHO }}>{pergunta}</p>
+                <div className="flex gap-2">
+                  {['Sim', 'Não'].map(op => (
+                    <button key={op} type="button" onClick={() => setOab(o => ({ ...o, [k]: op }))} className="flex-1 h-10 rounded-lg text-sm font-bold"
+                      style={{ background: oab[k] === op ? LARANJA : '#fff', color: oab[k] === op ? '#fff' : '#475569', border: '1px solid #cbd5e1' }}>{op}</button>
+                  ))}
+                </div>
+              </div>
+            ))}
+            {oab.associado === 'Sim' && (
+              <div className="mt-3">
+                <SmartField label="Qual escritório de contabilidade? *" type="text" value={oab.qual} onChange={v => setOab(o => ({ ...o, qual: String(v ?? '') }))} />
+              </div>
+            )}
+          </Secao>
+        )}
 
         <Secao titulo="Acesso gov.br" subtitulo="Guardada com segurança — só a coordenação do escritório vê. Não aparece no cadastro.">
           <SmartField label="Senha do gov.br" type="text"

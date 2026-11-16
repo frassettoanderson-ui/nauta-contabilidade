@@ -29,10 +29,10 @@ const necDe = (v: unknown) => NECESSIDADES.find(n => n.v.toLowerCase() === Strin
 const ehMei = (n: Nec | null) => n?.v === 'Abrir MEI'
 
 // Anexo simples (comprovante de endereço): só guarda o arquivo, não lê dados
-function ArquivoUpload({ titulo, info, enviando, onFile, dica }: { titulo: string; info: string | null; enviando: boolean; onFile: (f: File) => void; dica: string }) {
+function ArquivoUpload({ titulo, info, enviando, onFile, dica, opcional }: { titulo: string; info: string | null; enviando: boolean; onFile: (f: File) => void; dica: string; opcional?: boolean }) {
   return (
     <div className="sm:col-span-2 rounded-xl p-3" style={{ background: info ? '#f0fdf4' : '#fff7f0', border: `1px dashed ${info ? '#86efac' : '#f6b37f'}` }}>
-      <p className="text-xs font-bold mb-1" style={{ color: MARINHO }}>{titulo} <span style={{ color: '#dc2626' }}>*</span></p>
+      <p className="text-xs font-bold mb-1" style={{ color: MARINHO }}>{titulo} {opcional ? <span className="font-normal" style={{ color: '#64748b' }}>(opcional)</span> : <span style={{ color: '#dc2626' }}>*</span>}</p>
       <p className="text-[11px] mb-2" style={{ color: '#64748b' }}>{dica}</p>
       <label className="inline-flex items-center gap-2 h-9 px-3 rounded-lg text-xs font-bold cursor-pointer" style={{ background: info ? '#16a34a' : LARANJA, color: '#fff' }}>
         {enviando ? <Loader2 size={14} className="animate-spin" /> : info ? <Check size={14} /> : <Upload size={14} />}
@@ -199,7 +199,8 @@ export default function FichaPublica({ api }: { api: string }) {
     if (ehMei(nec)) {
       const falta = [!cnh[0] && 'anexar o documento com foto', !String(cli.cli_nome_completo ?? '').trim() && 'o nome completo',
         !String(emp.emp_endereco ?? '').trim() && 'o endereço da empresa', !String(emp.emp_atividade ?? '').trim() && 'as atividades que vai prestar', !String(emp.emp_capital_social ?? '').trim() && 'o capital social', !String(emp.emp_telefone ?? '').trim() && 'o telefone', !String(emp.emp_email ?? '').trim() && 'o e-mail',
-        !comp && 'anexar o comprovante de endereço', !senhaGov.trim() && 'a senha do gov.br'].filter(Boolean)
+        !String(emp.emp_cep ?? '').trim() && 'o CEP da empresa', !String(emp.emp_bairro ?? '').trim() && 'o bairro da empresa',
+        !String(emp.emp_cidade_estado ?? '').split('/').join('').trim() && 'a cidade da empresa', !senhaGov.trim() && 'a senha do gov.br'].filter(Boolean)  // comprovante de endereço é opcional (16/11/2026)
       if (falta.length) { alert(`Falta: ${falta.join(', ')}.`); return }
     }
     const outro1 = !nec.semSocios && socio1Outro
@@ -273,10 +274,10 @@ export default function FichaPublica({ api }: { api: string }) {
           <div className="grid sm:grid-cols-2 gap-3">
             <CnhUpload titulo="Documento com foto (CNH ou RG)" info={cnh[0] ?? null} enviando={cnhEnv === 0} onFile={f => enviarCnh(0, f)}
               dica="Foto nítida (frente e verso) ou PDF do documento. CPF e demais dados saem dele — não precisa digitar." />
-            <ArquivoUpload titulo="Comprovante de endereço do empresário" info={comp} enviando={compEnv} onFile={enviarComprovante}
+            <ArquivoUpload titulo="Comprovante de endereço do empresário" opcional info={comp} enviando={compEnv} onFile={enviarComprovante}
               dica="Conta de luz, água, telefone ou internet recente (foto ou PDF)." />
             <div className="sm:col-span-2">
-              <SmartField label="Nome completo do empresário" type="nome" value={(cli.cli_nome_completo as string) || ''} onChange={v => setCliK('cli_nome_completo', v)} />
+              <SmartField label="Nome completo do empresário *" type="nome" value={(cli.cli_nome_completo as string) || ''} onChange={v => setCliK('cli_nome_completo', v)} />
             </div>
           </div>
         </Secao>
@@ -284,7 +285,7 @@ export default function FichaPublica({ api }: { api: string }) {
           <p className="text-xs font-bold mb-2" style={{ color: MARINHO }}>Endereço da empresa</p>
           <div className="grid sm:grid-cols-2 gap-3 mb-5">
             {EMP_FIELDS.filter(([k]) => ['emp_cep', 'emp_endereco', 'emp_bairro', 'emp_cidade_estado'].includes(k)).map(([k, label, type]) => (
-              <SmartField key={k} label={label} type={type} value={(emp[k] as string) || ''} onChange={v => setEmpK(k, v)}
+              <SmartField key={k} label={label + ' *'} type={type} value={(emp[k] as string) || ''} onChange={v => setEmpK(k, v)}
                 onCEPFill={type === 'cep' ? makeCEPFill(setEmpK, 'emp_') : undefined} />
             ))}
           </div>
@@ -294,15 +295,15 @@ export default function FichaPublica({ api }: { api: string }) {
             className="w-full rounded-lg p-3 text-sm outline-none mb-4"
             style={{ background: '#fff', border: '1px solid #cbd5e1', color: '#1e293b' }} />
           <div className="grid sm:grid-cols-2 gap-3">
-            <SmartField label="Capital social (R$)" type="dinheiro" value={(emp.emp_capital_social as string) || ''} onChange={v => setEmpK('emp_capital_social', v)} />
-            <SmartField label="Telefone" type="phone" value={(emp.emp_telefone as string) || ''} onChange={v => setEmpK('emp_telefone', v)} />
+            <SmartField label="Capital social (R$) *" type="dinheiro" value={(emp.emp_capital_social as string) || ''} onChange={v => setEmpK('emp_capital_social', v)} />
+            <SmartField label="Telefone *" type="phone" value={(emp.emp_telefone as string) || ''} onChange={v => setEmpK('emp_telefone', v)} />
             <div className="sm:col-span-2">
-              <SmartField label="E-mail" type="text" value={(emp.emp_email as string) || ''} onChange={v => setEmpK('emp_email', v)} />
+              <SmartField label="E-mail *" type="text" value={(emp.emp_email as string) || ''} onChange={v => setEmpK('emp_email', v)} />
             </div>
           </div>
         </Secao>
         <Secao titulo="Acesso gov.br" subtitulo="Guardada com segurança — só a coordenação do escritório vê. Não aparece no cadastro.">
-          <SmartField label="Senha do gov.br" type="text" value={senhaGov} onChange={v => setSenhaGov(v as string)} />
+          <SmartField label="Senha do gov.br *" type="text" value={senhaGov} onChange={v => setSenhaGov(v as string)} />
         </Secao>
         {BOTAO_ENVIAR}
         </>}

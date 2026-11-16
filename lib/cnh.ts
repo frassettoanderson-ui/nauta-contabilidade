@@ -36,28 +36,39 @@ async function pdfParaPng(buffer: Buffer): Promise<Buffer | null> {
   } catch { return null } finally { await rm(dir, { recursive: true, force: true }).catch(() => {}) }
 }
 
+// 16/11/2026: o servidor não tinha OPENROUTER_API_KEY (a leitura nunca rodou). Agora usa a OpenRouter se houver, senão o
+// Gemini direto do Google (GEMINI_API_KEY — a mesma chave do Obrigô). Mesmo modelo, mesma pergunta.
+const PERGUNTA = 'Este é um documento de identidade brasileiro (CNH ou RG). Responda SÓ um JSON com: nome (completo), rg (número do documento de identidade, só números/letras, sem órgão), cpf (000.000.000-00), nascimento (AAAA-MM-DD), pai, mae (filiação). Campo ilegível ou ausente = "". Se não for um documento de identidade, responda {"erro":"nao_cnh"}.'
+async function perguntarIa(b64: string, mime: string): Promise<string | null> {
+  const or = process.env.OPENROUTER_API_KEY, gm = process.env.GEMINI_API_KEY
+  if (or) {
+    const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST', headers: { Authorization: `Bearer ${or}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: process.env.CNH_MODELO || 'google/gemini-2.5-flash', temperature: 0, response_format: { type: 'json_object' },
+        messages: [{ role: 'user', content: [{ type: 'text', text: PERGUNTA }, { type: 'image_url', image_url: { url: `data:${mime};base64,${b64}` } }] }] }),
+      signal: AbortSignal.timeout(45000),
+    })
+    return r.ok ? ((await r.json())?.choices?.[0]?.message?.content ?? null) : null
+  }
+  if (gm) {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${process.env.CNH_MODELO_GEMINI || 'gemini-2.5-flash'}:generateContent`, {
+      method: 'POST', headers: { 'x-goog-api-key': gm, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contents: [{ parts: [{ text: PERGUNTA }, { inline_data: { mime_type: mime, data: b64 } }] }],
+        generationConfig: { temperature: 0, responseMimeType: 'application/json' } }),
+      signal: AbortSignal.timeout(45000),
+    })
+    return r.ok ? ((await r.json())?.candidates?.[0]?.content?.parts?.[0]?.text ?? null) : null
+  }
+  return null
+}
+
 export async function lerCnh(buffer: Buffer, mime: string): Promise<DadosCnh | null> {
-  const key = process.env.OPENROUTER_API_KEY
-  if (!key) return null
+  if (!process.env.OPENROUTER_API_KEY && !process.env.GEMINI_API_KEY) return null
   if (/pdf/i.test(mime)) { const png = await pdfParaPng(buffer); if (!png) return null; buffer = png; mime = 'image/png' }
   if (!/^image\//i.test(mime)) return null
   try {
-    const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: process.env.CNH_MODELO || 'google/gemini-2.5-flash',
-        temperature: 0,
-        response_format: { type: 'json_object' },
-        messages: [{ role: 'user', content: [
-          { type: 'text', text: 'Este é um documento de identidade brasileiro (CNH ou RG). Responda SÓ um JSON com: nome (completo), rg (número do documento de identidade, só números/letras, sem órgão), cpf (000.000.000-00), nascimento (AAAA-MM-DD), pai, mae (filiação). Campo ilegível ou ausente = "". Se não for um documento de identidade, responda {"erro":"nao_cnh"}.' },
-          { type: 'image_url', image_url: { url: `data:${mime};base64,${buffer.toString('base64')}` } },
-        ] }],
-      }),
-      signal: AbortSignal.timeout(45000),
-    })
-    if (!r.ok) return null
-    const txt = (await r.json())?.choices?.[0]?.message?.content ?? ''
+    const txt = await perguntarIa(buffer.toString('base64'), mime)
+    if (!txt) return null
     const j = JSON.parse(String(txt).replace(/^```(json)?|```$/g, '').trim())
     if (j.erro) return null
     const d: DadosCnh = { nome: so(j.nome), rg: so(j.rg), cpf: so(j.cpf), nascimento: /^\d{4}-\d{2}-\d{2}$/.test(so(j.nascimento)) ? so(j.nascimento) : '', pai: so(j.pai), mae: so(j.mae) }

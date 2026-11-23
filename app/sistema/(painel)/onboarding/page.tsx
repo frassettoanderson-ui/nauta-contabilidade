@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
-import { Loader2, Check, CheckCircle2, Link2, Rocket, MessageCircle, Pencil, ClipboardCheck, X, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Copy, ExternalLink, Clock, Briefcase, LayoutGrid, List as ListIcon, Eye, EyeOff, Search } from 'lucide-react'
+import { Loader2, Check, CheckCircle2, Link2, Rocket, MessageCircle, Pencil, ClipboardCheck, X, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Copy, ExternalLink, Clock, Briefcase, LayoutGrid, List as ListIcon, Eye, EyeOff, Search, BellRing, Send } from 'lucide-react'
 import { getOnboardingBoard, setOnboardingCheck, concluirOnboarding, gerarLinkCadastro, abrirFichaObrigo, enviarParaSocietario, type OnboardingCliente } from '@/lib/api'
 import { SETORES, itensDoSetor, podeEditarSetor, checksEfetivos, setorConcluido, setorItensCompletos, tudoConcluido, doneKey, ITEM_CADASTRO, type SetorId } from '@/lib/onboarding-checklist'
 import { ONBOARDING_CATEGORIAS } from '@/lib/onboarding'
@@ -127,6 +127,8 @@ export default function OnboardingPage() {
 
   const [abrindo, setAbrindo] = useState<string | null>(null)
   const [paraSocietario, setParaSocietario] = useState<OnboardingCliente | null>(null)
+  // 23/11/2026 (usuário): Nauta — botão "Avisar Guilherme": abre os dados do novo cliente (editáveis) e, no ok, manda ao Guilherme
+  const [avisoGui, setAvisoGui] = useState<OnboardingCliente | null>(null)
   async function abrirCadastro(c: OnboardingCliente) {
     setAbrindo(c.id)
     try {
@@ -302,6 +304,7 @@ export default function OnboardingPage() {
                         <MiniBtn title="Editar lead" onClick={() => setEditId(c.id)}><Pencil size={14} /></MiniBtn>
                         <MiniBtn title="Anotações do cliente" onClick={() => setAnotacoesLead({ id: c.id, nome: c.emp_nome || c.nome })} color="var(--sys-accent)"><Clock size={14} /></MiniBtn>
                         <MiniBtn title="Enviar para o Societário (novo formulário no Kanban)" onClick={() => setParaSocietario(c)} color="#f59e0b"><Briefcase size={14} /></MiniBtn>
+                        {ehNauta && <MiniBtn title="Avisar Guilherme (novo cliente)" onClick={() => setAvisoGui(c)} color="#38bdf8"><BellRing size={14} /></MiniBtn>}
                       <MiniBtn title="Cadastro (Obrigô)" onClick={() => abrirCadastro(c)} color="#22c55e">
                           {abrindo === c.id ? <Loader2 size={15} className="animate-spin" /> : <ClipboardCheck size={15} />}
                         </MiniBtn>
@@ -369,6 +372,7 @@ export default function OnboardingPage() {
                       <MiniBtn title="Editar lead" onClick={() => setEditId(c.id)}><Pencil size={14} /></MiniBtn>
                       <MiniBtn title="Anotações do cliente" onClick={() => setAnotacoesLead({ id: c.id, nome: c.emp_nome || c.nome })} color="var(--sys-accent)"><Clock size={14} /></MiniBtn>
                       {!meiNauta && <MiniBtn title="Enviar para o Societário (novo formulário no Kanban)" onClick={() => setParaSocietario(c)} color="#f59e0b"><Briefcase size={14} /></MiniBtn>}
+                      {ehNauta && <MiniBtn title="Avisar Guilherme (novo cliente)" onClick={() => setAvisoGui(c)} color="#38bdf8"><BellRing size={14} /></MiniBtn>}
                       <MiniBtn title="Cadastro (Obrigô)" onClick={() => abrirCadastro(c)} color="#22c55e">
                         {abrindo === c.id ? <Loader2 size={15} className="animate-spin" /> : <ClipboardCheck size={15} />}
                       </MiniBtn>
@@ -527,6 +531,7 @@ export default function OnboardingPage() {
       {editId && <LeadModal leadId={editId} mode="edit" onClose={() => setEditId(null)} onChanged={load} />}
       {anotacoesLead && <AnotacoesModal leadId={anotacoesLead.id} nome={anotacoesLead.nome} onClose={() => setAnotacoesLead(null)} />}
       {paraSocietario && <SocietarioModal cliente={paraSocietario} onClose={() => setParaSocietario(null)} />}
+      {avisoGui && <AvisoGuilhermeModal cliente={avisoGui} onClose={() => setAvisoGui(null)} />}
       {concluindo && <ConcluirModal cliente={concluindo} onClose={() => setConcluindo(null)} onConfirm={confirmarConclusao} />}
     </div>
   )
@@ -592,6 +597,82 @@ function ConcluirModal({ cliente, onClose, onConfirm }: {
             className="inline-flex items-center gap-2 px-5 h-10 rounded-lg text-sm font-bold text-white disabled:opacity-60"
             style={{ background: 'linear-gradient(135deg, #22c55e, #16a34a)' }}>
             {saving ? <Loader2 size={15} className="animate-spin" /> : <><CheckCircle2 size={15} /> Concluir e enviar ao Financeiro</>}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// 23/11/2026 (usuário): Nauta — "Avisar Guilherme": dados do novo cliente já preenchidos (editáveis); no ok vai tudo para o
+// WhatsApp do Guilherme (rota /api/onboarding/aviso-guilherme → ponte do escritório, destino fixo).
+type AvisoCampos = { empresa: string; empresario: string; cnpj: string; telefone: string; email: string; honorario: string; vencimento: string }
+function AvisoGuilhermeModal({ cliente, onClose }: { cliente: OnboardingCliente; onClose: () => void }) {
+  const [f, setF] = useState<AvisoCampos | null>(null)
+  const [erro, setErro] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const FS = { background: 'var(--sys-surface-3)', border: '1px solid var(--sys-border-2)' }
+
+  useEffect(() => {
+    fetch(`/api/onboarding/aviso-guilherme?leadId=${encodeURIComponent(cliente.id)}`)
+      .then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Erro ao carregar os dados'); return j })
+      .then(j => setF(j as AvisoCampos))
+      .catch(e => setErro(e instanceof Error ? e.message : 'Erro ao carregar os dados'))
+  }, [cliente.id])
+
+  async function enviar() {
+    if (!f) return
+    if (!window.confirm('Enviar estas informações para o Guilherme pelo WhatsApp?')) return
+    setSaving(true)
+    try {
+      const r = await fetch('/api/onboarding/aviso-guilherme', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ leadId: cliente.id, ...f }),
+      })
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(j.error || 'Não consegui enviar.')
+      alert('Enviado para o Guilherme. ✅')
+      onClose()
+    } catch (e) {
+      alert(e instanceof Error ? e.message : 'Não consegui enviar.')
+    } finally { setSaving(false) }
+  }
+
+  const campo = (k: keyof AvisoCampos, label: string, ph = '') => (
+    <div>
+      <label className="block text-xs font-semibold text-gray-400 mb-1">{label}</label>
+      <input value={f?.[k] ?? ''} onChange={e => setF(p => (p ? { ...p, [k]: e.target.value } : p))} placeholder={ph}
+        className="w-full px-3 h-9 rounded-lg text-sm text-white placeholder-gray-600 outline-none" style={FS} />
+    </div>
+  )
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-black/60" onClick={onClose} />
+      <div className="relative w-full max-w-lg rounded-2xl p-6 max-h-[92vh] overflow-y-auto" style={{ background: 'var(--sys-modal)', border: '1px solid var(--sys-border-2)' }}>
+        <div className="flex items-center justify-between mb-1">
+          <h2 className="text-lg font-black text-white flex items-center gap-2"><BellRing size={18} className="text-[#38bdf8]" /> Avisar Guilherme — novo cliente</h2>
+          <button onClick={onClose} className="text-gray-500 hover:text-white"><X size={20} /></button>
+        </div>
+        <p className="text-xs text-gray-500 mb-4">Confira e ajuste as informações. No ok, tudo vai para o WhatsApp do Guilherme.</p>
+        {erro && <p className="text-sm text-red-400 mb-3">{erro}</p>}
+        {!f && !erro && <div className="flex justify-center py-8"><Loader2 className="animate-spin text-gray-400" /></div>}
+        {f && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="sm:col-span-2">{campo('empresa', 'Empresa')}</div>
+            <div className="sm:col-span-2">{campo('empresario', 'Empresário')}</div>
+            {campo('cnpj', 'CNPJ', '00.000.000/0000-00')}
+            {campo('telefone', 'Telefone', '(48) 99999-9999')}
+            <div className="sm:col-span-2">{campo('email', 'E-mail')}</div>
+            {campo('honorario', 'Honorário', 'R$ 0,00')}
+            {campo('vencimento', 'Vencimento', 'dd/mm/aaaa')}
+          </div>
+        )}
+        <div className="flex justify-end gap-2 mt-6">
+          <button onClick={onClose} className="px-4 h-10 rounded-lg text-sm text-gray-300" style={FS}>Cancelar</button>
+          <button onClick={enviar} disabled={saving || !f}
+            className="inline-flex items-center gap-2 px-5 h-10 rounded-lg text-sm font-bold text-white disabled:opacity-60"
+            style={{ background: 'linear-gradient(135deg, #38bdf8, #0284c7)' }}>
+            {saving ? <Loader2 size={15} className="animate-spin" /> : <><Send size={15} /> Ok, enviar</>}
           </button>
         </div>
       </div>

@@ -304,7 +304,7 @@ export default function OnboardingPage() {
                         <MiniBtn title="Editar lead" onClick={() => setEditId(c.id)}><Pencil size={14} /></MiniBtn>
                         <MiniBtn title="Anotações do cliente" onClick={() => setAnotacoesLead({ id: c.id, nome: c.emp_nome || c.nome })} color="var(--sys-accent)"><Clock size={14} /></MiniBtn>
                         <MiniBtn title="Enviar para o Societário (novo formulário no Kanban)" onClick={() => setParaSocietario(c)} color="#f59e0b"><Briefcase size={14} /></MiniBtn>
-                        {ehNauta && <MiniBtn title="Avisar Guilherme (novo cliente)" onClick={() => setAvisoGui(c)} color="#38bdf8"><BellRing size={14} /></MiniBtn>}
+                        {ehNauta && <MiniBtn title="Avisar Erviton (novo cliente)" onClick={() => setAvisoGui(c)} color="#38bdf8"><BellRing size={14} /></MiniBtn>}
                       <MiniBtn title="Cadastro (Obrigô)" onClick={() => abrirCadastro(c)} color="#22c55e">
                           {abrindo === c.id ? <Loader2 size={15} className="animate-spin" /> : <ClipboardCheck size={15} />}
                         </MiniBtn>
@@ -372,7 +372,7 @@ export default function OnboardingPage() {
                       <MiniBtn title="Editar lead" onClick={() => setEditId(c.id)}><Pencil size={14} /></MiniBtn>
                       <MiniBtn title="Anotações do cliente" onClick={() => setAnotacoesLead({ id: c.id, nome: c.emp_nome || c.nome })} color="var(--sys-accent)"><Clock size={14} /></MiniBtn>
                       {!meiNauta && <MiniBtn title="Enviar para o Societário (novo formulário no Kanban)" onClick={() => setParaSocietario(c)} color="#f59e0b"><Briefcase size={14} /></MiniBtn>}
-                      {ehNauta && <MiniBtn title="Avisar Guilherme (novo cliente)" onClick={() => setAvisoGui(c)} color="#38bdf8"><BellRing size={14} /></MiniBtn>}
+                      {ehNauta && <MiniBtn title="Avisar Erviton (novo cliente)" onClick={() => setAvisoGui(c)} color="#38bdf8"><BellRing size={14} /></MiniBtn>}
                       <MiniBtn title="Cadastro (Obrigô)" onClick={() => abrirCadastro(c)} color="#22c55e">
                         {abrindo === c.id ? <Loader2 size={15} className="animate-spin" /> : <ClipboardCheck size={15} />}
                       </MiniBtn>
@@ -604,8 +604,8 @@ function ConcluirModal({ cliente, onClose, onConfirm }: {
   )
 }
 
-// 23/11/2026 (usuário): Nauta — "Avisar Guilherme": dados do novo cliente já preenchidos (editáveis); no ok vai tudo para o
-// WhatsApp do Guilherme (rota /api/onboarding/aviso-guilherme → ponte do escritório, destino fixo).
+// 23/11/2026 (usuário): Nauta — "Avisar Erviton" (era Guilherme): dados do novo cliente já preenchidos (editáveis); no ok vai tudo para o
+// WhatsApp do Erviton 6438 (rota /api/onboarding/aviso-guilherme → ponte do escritório, destino fixo).
 type AvisoCampos = { empresa: string; empresario: string; cnpj: string; telefone: string; email: string; honorario: string; vencimento: string }
 function AvisoGuilhermeModal({ cliente, onClose }: { cliente: OnboardingCliente; onClose: () => void }) {
   const [f, setF] = useState<AvisoCampos | null>(null)
@@ -622,7 +622,7 @@ function AvisoGuilhermeModal({ cliente, onClose }: { cliente: OnboardingCliente;
 
   async function enviar() {
     if (!f) return
-    if (!window.confirm('Enviar estas informações para o Guilherme pelo WhatsApp?')) return
+    if (!window.confirm('Enviar estas informações para o Erviton pelo WhatsApp?')) return
     setSaving(true)
     try {
       const r = await fetch('/api/onboarding/aviso-guilherme', {
@@ -630,7 +630,7 @@ function AvisoGuilhermeModal({ cliente, onClose }: { cliente: OnboardingCliente;
       })
       const j = await r.json().catch(() => ({}))
       if (!r.ok) throw new Error(j.error || 'Não consegui enviar.')
-      alert('Enviado para o Guilherme. ✅')
+      alert('Enviado para o Erviton. ✅')
       onClose()
     } catch (e) {
       alert(e instanceof Error ? e.message : 'Não consegui enviar.')
@@ -650,10 +650,10 @@ function AvisoGuilhermeModal({ cliente, onClose }: { cliente: OnboardingCliente;
       <div className="absolute inset-0 bg-black/60" onClick={onClose} />
       <div className="relative w-full max-w-lg rounded-2xl p-6 max-h-[92vh] overflow-y-auto" style={{ background: 'var(--sys-modal)', border: '1px solid var(--sys-border-2)' }}>
         <div className="flex items-center justify-between mb-1">
-          <h2 className="text-lg font-black text-white flex items-center gap-2"><BellRing size={18} className="text-[#38bdf8]" /> Avisar Guilherme — novo cliente</h2>
+          <h2 className="text-lg font-black text-white flex items-center gap-2"><BellRing size={18} className="text-[#38bdf8]" /> Avisar Erviton — novo cliente</h2>
           <button onClick={onClose} className="text-gray-500 hover:text-white"><X size={20} /></button>
         </div>
-        <p className="text-xs text-gray-500 mb-4">Confira e ajuste as informações. No ok, tudo vai para o WhatsApp do Guilherme.</p>
+        <p className="text-xs text-gray-500 mb-4">Confira e ajuste as informações. No ok, tudo vai para o WhatsApp do Erviton.</p>
         {erro && <p className="text-sm text-red-400 mb-3">{erro}</p>}
         {!f && !erro && <div className="flex justify-center py-8"><Loader2 className="animate-spin text-gray-400" /></div>}
         {f && (

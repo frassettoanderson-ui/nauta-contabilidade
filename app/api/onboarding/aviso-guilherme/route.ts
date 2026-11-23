@@ -5,9 +5,9 @@ import pool from '@/lib/db'
 
 export const dynamic = 'force-dynamic'
 
-// 23/11/2026 (usuário): onboarding da Nauta — botão "Avisar Guilherme". GET devolve os dados do novo cliente já preenchidos
+// 23/11/2026 (usuário): onboarding da Nauta — botão "Avisar Erviton" (23/11: era Guilherme). GET devolve os dados do novo cliente já preenchidos
 // (empresa, empresário, CNPJ, telefone, e-mail, honorário e vencimento no dia 10 do mês seguinte); o usuário confere/edita e o POST
-// manda a mensagem para o WhatsApp do Guilherme pela ponte do escritório (rota /aviso/guilherme: destino fixo, sem fila de ok).
+// manda a mensagem para o WhatsApp do Erviton (6438) pela ponte do escritório (rota /aviso/guilherme: destino fixo, sem fila de ok).
 
 const FIXO_NAUTA = '4832558395'
 const dig = (s: unknown) => String(s ?? '').replace(/\D/g, '')
@@ -78,7 +78,7 @@ export async function POST(req: NextRequest) {
   const v = (k: string) => String(b[k] ?? '').trim().slice(0, 200)
   if (!v('empresa')) return NextResponse.json({ error: 'Informe o nome da empresa.' }, { status: 400 })
   const texto = [
-    '🆕 *Novo cliente da Nauta*', '',
+    String.fromCodePoint(0x1f195) + ' *Novo cliente da Nauta*', '', // 23/11: emoji pelo código (o compilador escapava o 🆕 literal)
     `*Empresa:* ${v('empresa')}`,
     `*Empresário:* ${v('empresario') || 'não informado'}`,
     `*CNPJ:* ${v('cnpj') || 'não informado'}`,
@@ -92,7 +92,7 @@ export async function POST(req: NextRequest) {
   const usuario = String((session.user as { email?: string; name?: string } | undefined)?.name || (session.user as { email?: string } | undefined)?.email || 'sistema')
   let r: Response
   try {
-    r = await fetch(`${url}/aviso/guilherme`, {
+    r = await fetch(`${url}/aviso/novo-cliente`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Entregas-Chave': chave, 'X-Usuario': usuario },
       body: JSON.stringify({ texto }), signal: AbortSignal.timeout(60000),
     })

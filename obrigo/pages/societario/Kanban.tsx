@@ -289,11 +289,24 @@ function Cartao({ p, modo, aberto, onAlternar, podeOperar, onArrastar, onFicha, 
     </>
   );
 
+  // 23/11/2026 (usuário): além de "ocultar 10h", ocultar até uma data (ex.: João Batista até 02/02/2027)
+  const ocultoLongo = emSoneca(p) && new Date(p.ocultoAte!).getTime() - Date.now() > 48 * 3600_000;
+  const dataBR = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+  const amanha = new Date(Date.now() + 86400_000).toISOString().slice(0, 10);
   const soneca = !fin && (
-    <label className="flex items-center gap-1 text-[11px] text-slate-500" {...stop}>
-      <input type="checkbox" checked={emSoneca(p)} disabled={!podeOperar} onChange={(e) => onCampo('ocultar', e.target.checked, e.target.checked ? `${p.codigo} oculto por 10h.` : `${p.codigo} de volta ao quadro.`)} />
-      {emSoneca(p) ? `volta em ${voltaEm(p.ocultoAte!)}` : 'ocultar 10h'}
-    </label>
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500" {...stop}>
+      <label className="flex items-center gap-1">
+        <input type="checkbox" checked={emSoneca(p)} disabled={!podeOperar} onChange={(e) => onCampo('ocultar', e.target.checked, e.target.checked ? `${p.codigo} oculto por 10h.` : `${p.codigo} de volta ao quadro.`)} />
+        {emSoneca(p) ? (ocultoLongo ? `oculto até ${dataBR(p.ocultoAte!)}` : `volta em ${voltaEm(p.ocultoAte!)}`) : 'ocultar 10h'}
+      </label>
+      {!emSoneca(p) && podeOperar && (
+        <label className="flex items-center gap-1" title="Ocultar este cartão até a data escolhida">
+          ou até
+          <input type="date" min={amanha} className="rounded border border-slate-300 px-1 py-0 text-[11px]"
+            onChange={(e) => { const v = e.target.value; if (v) onCampo('ocultar', v, `${p.codigo} oculto até ${v.split('-').reverse().join('/')}.`); }} />
+        </label>
+      )}
+    </div>
   );
 
   return (

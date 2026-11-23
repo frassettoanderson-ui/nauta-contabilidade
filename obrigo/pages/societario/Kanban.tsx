@@ -313,6 +313,16 @@ function Cartao({ p, modo, aberto, onAlternar, podeOperar, onArrastar, onFicha, 
         )}
         {modo === 'compact' && <button onClick={onAlternar} className="text-slate-400 hover:text-slate-600">{aberto ? <ChevronUp size={14} /> : <ChevronDown size={14} />}</button>}
       </div>
+      {/* 23/11/2026 (usuário): o tipo de processo aparece no card, sem precisar abrir */}
+      {p.servico && (
+        <span className="inline-block rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide"
+          style={p.servico === 'Abertura' ? { background: '#dcfce7', color: '#166534' }
+            : p.servico === 'Baixa' ? { background: '#fee2e2', color: '#991b1b' }
+            : p.servico === 'Alteração' ? { background: '#dbeafe', color: '#1e40af' }
+            : { background: '#f1f5f9', color: '#334155' }}>
+          {p.servico}
+        </span>
+      )}
       {p.empresa?.empresario && (
         <div className="-mt-1 truncate text-[11px] text-slate-500" title={p.empresa.empresario}>👤 {p.empresa.empresario}</div>
       )}

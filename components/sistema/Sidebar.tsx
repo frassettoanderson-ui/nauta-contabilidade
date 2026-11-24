@@ -135,15 +135,19 @@ const NAV: NavItem[] = [
   { label: 'Acessórias', icon: CalendarCheck, href: OB, children: [
     // 24/11/2026 (usuário): usuários e departamentos vêm do cadastro do sistema (Configurações › Usuários);
     // e-Contínuo e a automação de pastas ficam dentro de Configurações gerais; sem Aplicativo e Área VIP.
-    { label: 'Sistema', icon: Globe, children: [
+    // 24/11/2026 (usuário): na Nauta, "Configurações gerais" e "Integrações" das Acessórias foram para o menu Configurações
+    // e o grupo "Sistema" some das Acessórias (na Atuan continua igual)
+    { label: 'Sistema', icon: Globe, so: 'atuan', children: [
       { label: 'Configuracoes gerais', icon: Settings, href: `${OB}/configuracoes` },
       { label: 'Integrações (API e webhooks)', icon: Repeat, href: `${OB}/integracoes` },
     ] },
     { label: 'Obrigacoes', icon: List, href: `${OB}/obrigacoes` },
-    { label: 'Lista de Entregas', icon: CheckCircle, href: `${OB}/entregas` },
+    // 24/11/2026 (usuário, Nauta): "Lista de Entregas" oculta e "Entregas de documentos" como item direto das Acessórias
+    { label: 'Lista de Entregas', icon: CheckCircle, href: `${OB}/entregas`, so: 'atuan' },
+    { label: 'Entregas de documentos', icon: Send, href: `${OB}/administrativo/entregas-documentos`, so: 'nauta' },
     // Administrativo (veio do painel da Atuan): aprovação dos envios dos robôs e a Central dos Robôs
     { label: 'Administrativo', icon: Briefcase, children: [
-      { label: 'Entregas de documentos', icon: Send, href: `${OB}/administrativo/entregas-documentos` },
+      { label: 'Entregas de documentos', icon: Send, href: `${OB}/administrativo/entregas-documentos`, so: 'atuan' },
       { label: 'Robôs', icon: Bot, href: `${OB}/administrativo/robos` },
       { label: 'Notas fiscais', icon: FileText, href: `${OB}/administrativo/notas-fiscais` },
     ] },
@@ -175,6 +179,8 @@ const NAV: NavItem[] = [
   // Nauta (14/11/2026): Relatórios e Usuários moram dentro de Configurações (o rótulo abre a tela de configurações)
   { label: 'Configurações', icon: Settings, href: '/sistema/configuracoes', so: 'nauta', children: [
     { label: 'Configurações gerais', href: '/sistema/configuracoes', icon: Settings },
+    { label: 'Configurações das Acessórias', href: `${OB}/configuracoes`, icon: Settings },
+    { label: 'Integrações (API e webhooks)', href: `${OB}/integracoes`, icon: Repeat },
     RELATORIOS,
     USUARIOS,
     // Nauta (14/11/2026): Sugestões mora dentro de Configurações

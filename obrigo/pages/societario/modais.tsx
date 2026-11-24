@@ -7,7 +7,7 @@ import { Modal, useToast } from '../../components/ui';
 import { useEhNauta, ForaDaNauta } from '../../lib/auth';
 import {
   COR, ETAPAS, SERVICOS, NATUREZAS, SITUACOES, DEPENDE_DE, HONORARIO_SIT, FRENTES, TIPOS_CLIENTE, LINK_REGIN,
-  socApi, mascaraCnpj, mascaraCpf, mascaraMoeda, moedaParaNumero, numeroParaMoeda, nomeCliente, rotuloNatureza,
+  socApi, mascaraCpf, mascaraMoeda, moedaParaNumero, numeroParaMoeda, nomeCliente, rotuloNatureza,
   precisaCadastroEconomico, mexeComAlvara, copiar, dataHoraBR, type Processo, type Historico,
 } from './comum';
 
@@ -66,7 +66,9 @@ function BuscaEmpresa({ valor, onEscolher }: { valor: { id: string; nome: string
 // ─── Empresa já cadastrada (11/11/2026, usuário: "opção pra escolher uma empresa já existente, filtrando por nome,
 // fantasia ou CNPJ — quando uma empresa quiser uma alteração") ─────────────────────────────────────────────
 interface EmpresaExistente { id: string; razaoSocial: string; nomeFantasia: string | null; cnpj: string | null; socioResponsavel?: string | null; ativo?: boolean }
-const fmtCnpj = (c: string | null) => { const d = (c ?? '').replace(/\D/g, ''); return d.length === 14 ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : (c ?? ''); };
+// 24/11/2026 (usuário): no Societário o CNPJ aparece só com números, sem pontos e símbolos
+const soNumCnpj = (v: string) => v.replace(/\D/g, '').slice(0, 14);
+const fmtCnpj = (c: string | null) => soNumCnpj(c ?? '');
 function EscolherEmpresa({ valor, onEscolher }: { valor: EmpresaExistente | null; onEscolher: (e: EmpresaExistente | null) => void }) {
   const [q, setQ] = useState('');
   const [res, setRes] = useState<EmpresaExistente[]>([]);
@@ -174,7 +176,7 @@ export function NovoProcessoModal({ aberto, onFechar, onCriado, frentePadrao }: 
       {modo === 'nova' && <div className="mb-4 rounded border border-slate-200 bg-slate-50 p-3">
         <div className="mb-1 text-center text-[12px] font-medium text-slate-600">Importar dados pelo CNPJ (opcional)</div>
         <div className="flex gap-2">
-          <input className={INP} placeholder="00.000.000/0000-00" value={cnpj} onChange={(e) => setCnpj(mascaraCnpj(e.target.value))} onKeyDown={(e) => e.key === 'Enter' && buscarCnpj()} />
+          <input className={INP} placeholder="00000000000000" value={cnpj} onChange={(e) => setCnpj(soNumCnpj(e.target.value))} onKeyDown={(e) => e.key === 'Enter' && buscarCnpj()} />
           <Botao tipo="info" type="button" onClick={buscarCnpj}>Buscar e preencher</Botao>
         </div>
         {msgCnpj && <div className="mt-1 text-center text-[12px] text-slate-500">{msgCnpj}</div>}
@@ -233,7 +235,7 @@ export function FichaProcessoModal({ processoId, onFechar, onSalvo, podeOperar, 
         responsavel: x.responsavel ?? '', dependeDe: x.dependeDe, prazo: x.prazo?.slice(0, 10) ?? '', proximaAcao: x.proximaAcao ?? '',
         foraDoQuadro: x.foraDoQuadro, protocoloRegin: x.protocoloRegin ?? '', requerimento: x.requerimento ?? '', cpf: x.cpf ?? '',
         senhaGov: x.senhaGov ?? '', honorario: numeroParaMoeda(x.honorario), honorarioSit: x.honorarioSit, observacao: x.observacao ?? '',
-        cnpj: x.empresa?.cnpj ? mascaraCnpj(x.empresa.cnpj) : '',
+        cnpj: x.empresa?.cnpj ? soNumCnpj(x.empresa.cnpj) : '',
       });
     }).catch((e) => { toast('erro', erroMsg(e)); onFechar(); });
   }
@@ -292,7 +294,7 @@ export function FichaProcessoModal({ processoId, onFechar, onSalvo, podeOperar, 
               <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
                 <Campo label="Cliente *" className="col-span-2 md:col-span-3"><BuscaEmpresa valor={cliente} onEscolher={setCliente} /></Campo>
                 <Campo label="CNPJ (fica no cadastro do cliente)">
-                  <input className={INP} value={s('cnpj')} onChange={(e) => set('cnpj', mascaraCnpj(e.target.value))} placeholder="00.000.000/0000-00" />
+                  <input className={INP} value={s('cnpj')} onChange={(e) => set('cnpj', soNumCnpj(e.target.value))} placeholder="00000000000000" />
                 </Campo>
                 <ForaDaNauta><Campo label="Carteira (frente do processo)">
                   <select className={INP} value={s('grupo')} onChange={(e) => set('grupo', e.target.value)}>
@@ -515,7 +517,7 @@ export function ConclusaoModal({ processo, onCancelar, onConcluido }: { processo
             ))}
           </div>
           <p className="mt-3 text-center text-[12px] text-slate-500">
-            {p.empresa?.cnpj ? `CNPJ ${mascaraCnpj(p.empresa.cnpj)}` : 'Esta ficha não tem CNPJ — ela entra na carteira assim mesmo, mas vale completar depois.'}
+            {p.empresa?.cnpj ? `CNPJ ${soNumCnpj(p.empresa.cnpj)}` : 'Esta ficha não tem CNPJ — ela entra na carteira assim mesmo, mas vale completar depois.'}
           </p>
           {mexeComAlvara(p) && <p className="text-center text-[12px]" style={{ color: COR.novo }}>Ao concluir, vai também para o Kanban de alvarás.</p>}
           <div className="mt-4 flex justify-center gap-2">

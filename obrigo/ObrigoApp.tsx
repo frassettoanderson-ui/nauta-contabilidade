@@ -10,11 +10,7 @@ import Dashboard from './pages/Dashboard';
 import Indicadores from './pages/dashboard/Indicadores';
 import Paineis from './pages/dashboard/Paineis';
 import Configuracoes from './pages/Configuracoes';
-import Departamentos from './pages/Departamentos';
-import DepartamentoForm from './pages/DepartamentoForm';
 import Tags from './pages/Tags';
-import Usuarios from './pages/Usuarios';
-import UsuarioForm from './pages/UsuarioForm';
 import Perfil from './pages/Perfil';
 import EmConstrucao from './pages/EmConstrucao';
 import KanbanSocietario from './pages/societario/Kanban';
@@ -113,6 +109,12 @@ function SincronizaComNext() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);
   return null;
+}
+
+// 24/11/2026 (usuário): as Acessórias não têm mais usuários/departamentos próprios — leva para o cadastro do sistema
+function ParaUsuariosDoSistema() {
+  useEffect(() => { window.location.replace('/sistema/usuarios/consultar'); }, []);
+  return <div className="grid h-full place-items-center text-slate-400">Usuários e departamentos ficam em Configurações › Usuários...</div>;
 }
 
 function Protegida({ children }: { children: React.ReactNode }) {
@@ -225,13 +227,14 @@ function Rotas() {
         <Route path="insights" element={<Insights />} />
         <Route path="notificacoes" element={<Notificacoes />} />
         <Route path="jobs" element={<Jobs />} />
-        <Route path="cadastros" element={<Departamentos />} />
-        <Route path="cadastros/novo" element={<DepartamentoForm />} />
+        {/* 24/11/2026: usuários e departamentos vêm do cadastro do sistema (Configurações › Usuários) */}
+        <Route path="cadastros" element={<ParaUsuariosDoSistema />} />
+        <Route path="cadastros/novo" element={<ParaUsuariosDoSistema />} />
         <Route path="cadastros/tags" element={<Tags />} />
-        <Route path="cadastros/:id" element={<DepartamentoForm />} />
-        <Route path="usuarios" element={<Usuarios />} />
-        <Route path="usuarios/novo" element={<UsuarioForm />} />
-        <Route path="usuarios/:id" element={<UsuarioForm />} />
+        <Route path="cadastros/:id" element={<ParaUsuariosDoSistema />} />
+        <Route path="usuarios" element={<ParaUsuariosDoSistema />} />
+        <Route path="usuarios/novo" element={<ParaUsuariosDoSistema />} />
+        <Route path="usuarios/:id" element={<ParaUsuariosDoSistema />} />
         <Route path="perfil" element={<Perfil />} />
         <Route path="auditoria" element={<Auditoria />} />
         <Route path="configuracoes" element={<Configuracoes />} />

@@ -90,19 +90,9 @@ export const MENU_GRUPOS: MenuGrupo[] = [
     { href: '/sistema/obrigo/entregas', label: 'Lista de Entregas' },
     { href: '/sistema/obrigo/administrativo/entregas-documentos', label: 'Administrativo — Entregas de documentos (liberado a todos)' },
     { href: '/sistema/obrigo/administrativo/robos', label: 'Administrativo — Robôs' },
-    { href: '/sistema/obrigo/usuarios', label: 'Sistema — Usuários e Permissões' },
-    { href: '/sistema/obrigo/cadastros', label: 'Sistema — Departamentos' },
-    { href: '/sistema/obrigo/configuracoes', label: 'Sistema — Configurações gerais' },
+    // 24/11/2026: usuários/departamentos vêm do cadastro do sistema; e-Contínuo fica em Configurações gerais; sem Área VIP
+    { href: '/sistema/obrigo/configuracoes', label: 'Sistema — Configurações gerais (inclui automação de pastas e e-Contínuo)' },
     { href: '/sistema/obrigo/integracoes', label: 'Sistema — Integrações (API e webhooks)' },
-    { href: '/sistema/obrigo/robo/assinaturas', label: 'e-Contínuo — Configurar obrigações' },
-    { href: '/sistema/obrigo/robo/drive', label: 'e-Contínuo — Conectar Google Drive' },
-    { href: '/sistema/obrigo/robo/envio', label: 'e-Contínuo — Envio manual' },
-    { href: '/sistema/obrigo/robo/revisao', label: 'e-Contínuo — Revisão' },
-    { href: '/sistema/obrigo/area-vip/app', label: 'Área VIP — App' },
-    { href: '/sistema/obrigo/area-vip/comunicados', label: 'Área VIP — Comunicados' },
-    { href: '/sistema/obrigo/area-vip/nps', label: 'Área VIP — Avaliação NPS' },
-    { href: '/sistema/obrigo/area-vip/avaliacoes', label: 'Área VIP — Avaliação das Solicitações' },
-    { href: '/sistema/obrigo/area-vip/usuarios-app', label: 'Área VIP — Usuários do APP' },
     { href: '/sistema/obrigo/insights', label: 'Relatórios — Insights' },
     { href: '/sistema/obrigo/dashboard/indicadores', label: 'Relatórios — Indicadores' },
     { href: '/sistema/obrigo/dashboard/paineis', label: 'Relatórios — Painéis' },
@@ -148,6 +138,8 @@ export const SEMPRE_VISIVEL = ['/sistema/sugestoes', '/sistema/obrigo/administra
 // Telas que juntam outras (14/11/2026): liberadas para quem pode ver qualquer uma das telas de origem
 export const ALIAS_TELAS: Record<string, string[]> = {
   '/sistema/financeiro/metas-comissoes': ['/sistema/comercial/meta', '/sistema/comercial/comissoes'],
+  // 24/11/2026: Lançamentos (Nauta) junta Lançar Entrada, Lançar Despesa, Despesas Fixas e Contas a Pagar
+  '/sistema/financeiro/lancamentos': ['/sistema/financeiro/lancar-entrada', '/sistema/financeiro/lancar-despesa', '/sistema/financeiro/despesas-fixas', '/sistema/financeiro/contas-a-pagar'],
 }
 
 export function podeVer(perms: string[] | null | undefined, href: string): boolean {

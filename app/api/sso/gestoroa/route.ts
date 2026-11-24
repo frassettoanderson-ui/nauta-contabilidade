@@ -2,6 +2,9 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { signSsoToken } from '@/lib/sso'
+import { sincronizarUsuariosObrigoSemFalhar } from '@/lib/obrigo-usuarios'
+
+let ultimaSyncObrigo = 0
 
 // Handoff de SSO: usa a sessão logada da Nauta para entrar direto no Obrigô (GestorOA),
 // sem pedir login de novo. Gera um token curto assinado e faz um POST automático para
@@ -33,6 +36,12 @@ export async function GET(req: Request) {
   const secret = process.env.SSO_GESTOROA_SECRET
   if (!secret) {
     return new NextResponse('SSO não configurado (defina SSO_GESTOROA_SECRET).', { status: 500 })
+  }
+
+  // 24/11/2026: usuários/departamentos das Acessórias vêm deste cadastro — reenvia no máx. a cada 10 min
+  if (Date.now() - ultimaSyncObrigo > 10 * 60_000) {
+    ultimaSyncObrigo = Date.now()
+    void sincronizarUsuariosObrigoSemFalhar()
   }
 
   const base = (process.env.GESTOROA_BASE_URL || '/gestoroa').replace(/\/$/, '')

@@ -1,9 +1,12 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
-import { Loader2, Pencil, Trash2, KeyRound, UserCog } from 'lucide-react'
+import { Loader2, Pencil, Trash2, KeyRound, UserCog, RefreshCw, Building2, Check, X } from 'lucide-react'
 import { listUsuariosFull, deleteUsuario, resetSenhaUsuario, type UsuarioFull } from '@/lib/api'
 import EditUsuarioModal from '@/components/sistema/EditUsuarioModal'
+import DepartamentosPicker from '@/components/sistema/DepartamentosPicker'
+
+type UsuarioComDeps = UsuarioFull & { departamentos?: string[] | null }
 
 const ROLE_LABEL: Record<string, string> = {
   admin: 'Admin', gerente: 'Gerente', comercial: 'Comercial',
@@ -11,7 +14,9 @@ const ROLE_LABEL: Record<string, string> = {
 }
 
 export default function ConsultarUsuariosPage() {
-  const [users, setUsers] = useState<UsuarioFull[]>([])
+  const [users, setUsers] = useState<UsuarioComDeps[]>([])
+  const [depsEdit, setDepsEdit] = useState<{ id: string; v: string[] } | null>(null)
+  const [sincronizando, setSincronizando] = useState(false)
   const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState<UsuarioFull | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -30,6 +35,32 @@ export default function ConsultarUsuariosPage() {
     finally { setBusyId(null) }
   }
 
+  // 24/11/2026: departamentos das Acessórias (Obrigô) ficam neste cadastro
+  async function salvarDeps() {
+    if (!depsEdit) return
+    setBusyId(depsEdit.id)
+    try {
+      const r = await fetch(`/api/sistema/usuarios/${depsEdit.id}`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ departamentos: depsEdit.v }),
+      })
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(j.error || 'Erro ao salvar.')
+      if (j.avisoObrigo) alert('Salvo aqui, mas as Acessórias não atualizaram agora: ' + j.avisoObrigo)
+      setDepsEdit(null); load()
+    } catch (e) { alert('Erro: ' + (e instanceof Error ? e.message : '')) }
+    finally { setBusyId(null) }
+  }
+  async function sincronizar() {
+    setSincronizando(true)
+    try {
+      const r = await fetch('/api/sistema/usuarios/departamentos', { method: 'POST' })
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(j.error || 'Falhou.')
+      alert(`Acessórias atualizadas: ${j.criados ?? 0} criado(s), ${j.atualizados ?? 0} atualizado(s), ${j.desativados ?? 0} desativado(s).`)
+    } catch (e) { alert('Erro ao sincronizar: ' + (e instanceof Error ? e.message : '')) }
+    finally { setSincronizando(false) }
+  }
+
   async function handleDelete(u: UsuarioFull) {
     if (!confirm(`Excluir o usuário "${u.username}"? Esta ação não pode ser desfeita.`)) return
     setBusyId(u.id)
@@ -43,7 +74,13 @@ export default function ConsultarUsuariosPage() {
       <h1 className="text-2xl font-black text-white mb-1 flex items-center gap-2" style={{ letterSpacing: '-0.02em' }}>
         <UserCog size={22} className="text-[color:var(--sys-accent)]" /> Usuários
       </h1>
-      <p className="text-gray-500 text-sm mb-6">Gerencie cargos, permissões de menu e senhas.</p>
+      <div className="flex items-center justify-between gap-3 mb-6">
+        <p className="text-gray-500 text-sm">Gerencie cargos, departamentos, permissões de menu e senhas. As Acessórias usam estes usuários e departamentos.</p>
+        <button onClick={sincronizar} disabled={sincronizando} title="Reenviar usuários e departamentos para as Acessórias"
+          className="inline-flex items-center gap-1.5 px-3 h-9 rounded-lg text-xs font-semibold text-gray-300 disabled:opacity-50 shrink-0" style={{ background: 'var(--sys-surface-3)', border: '1px solid var(--sys-border-2)' }}>
+          <RefreshCw size={14} className={sincronizando ? 'animate-spin' : ''} /> Sincronizar com Acessórias
+        </button>
+      </div>
 
       {loading ? (
         <div className="flex justify-center py-20"><Loader2 size={24} className="animate-spin text-[color:var(--sys-accent)]" /></div>
@@ -59,9 +96,26 @@ export default function ConsultarUsuariosPage() {
                     {ROLE_LABEL[u.role] ?? u.role}
                   </span>
                   {u.must_change_password && <span className="text-[11px] text-amber-400">senha pendente de troca</span>}
+                  {(u.departamentos ?? []).map(d => (
+                    <span key={d} className="text-[11px] px-2 py-0.5 rounded-full text-gray-300" style={{ background: 'var(--sys-surface-3)', border: '1px solid var(--sys-border-2)' }}>{d}</span>
+                  ))}
+                  {!(u.departamentos ?? []).length && <span className="text-[11px] text-gray-600">sem departamento</span>}
                 </div>
+                {depsEdit?.id === u.id && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <DepartamentosPicker value={depsEdit.v} onChange={v => setDepsEdit({ id: u.id, v })} compacto />
+                    <button onClick={salvarDeps} disabled={busyId === u.id} className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg text-xs font-semibold text-white disabled:opacity-50" style={{ background: 'var(--sys-accent)' }}>
+                      {busyId === u.id ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />} Salvar
+                    </button>
+                    <button onClick={() => setDepsEdit(null)} className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg text-xs font-semibold text-gray-400" style={{ background: 'var(--sys-surface-3)' }}><X size={13} /> Cancelar</button>
+                  </div>
+                )}
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
+                <button onClick={() => setDepsEdit({ id: u.id, v: u.departamentos ?? [] })} title="Departamentos nas Acessórias"
+                  className="inline-flex items-center gap-1.5 px-3 h-9 rounded-lg text-xs font-semibold text-gray-300" style={{ background: 'var(--sys-surface-3)', border: '1px solid var(--sys-border-2)' }}>
+                  <Building2 size={14} /> Departamentos
+                </button>
                 <button onClick={() => setEditing(u)} title="Editar"
                   className="inline-flex items-center gap-1.5 px-3 h-9 rounded-lg text-xs font-semibold text-gray-300" style={{ background: 'var(--sys-surface-3)', border: '1px solid var(--sys-border-2)' }}>
                   <Pencil size={14} /> Editar

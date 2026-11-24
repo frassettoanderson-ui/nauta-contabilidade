@@ -133,24 +133,11 @@ const NAV: NavItem[] = [
   // menos "Dados do meu perfil" (fica na barra de cima) e "Trocar estilo" (estilo único).
   // Clicar em "Acessórias" abre a tela inicial do Obrigô (painel das entregas); o flyout segue no hover.
   { label: 'Acessórias', icon: CalendarCheck, href: OB, children: [
+    // 24/11/2026 (usuário): usuários e departamentos vêm do cadastro do sistema (Configurações › Usuários);
+    // e-Contínuo e a automação de pastas ficam dentro de Configurações gerais; sem Aplicativo e Área VIP.
     { label: 'Sistema', icon: Globe, children: [
-      { label: 'Usuarios e Permissoes', icon: Users, href: `${OB}/usuarios` },
-      { label: 'Departamentos', icon: Tags, href: `${OB}/cadastros` },
       { label: 'Configuracoes gerais', icon: Settings, href: `${OB}/configuracoes` },
       { label: 'Integrações (API e webhooks)', icon: Repeat, href: `${OB}/integracoes` },
-      { label: 'e-Continuo', icon: Bot, children: [
-        { label: 'Configurar obrigacoes', icon: Settings, href: `${OB}/robo/assinaturas` },
-        { label: 'Conectar Google Drive', icon: HardDrive, href: `${OB}/robo/drive` },
-        { label: 'Envio manual', icon: UploadCloud, href: `${OB}/robo/envio` },
-        { label: 'Revisao', icon: ClipboardList, href: `${OB}/robo/revisao` },
-      ] },
-      { label: 'Aplicativo e Area VIP', icon: MessageSquare, children: [
-        { label: 'Area VIP e App', icon: Smartphone, href: `${OB}/area-vip/app` },
-        { label: 'Comunicados', icon: MessageSquare, href: `${OB}/area-vip/comunicados` },
-        { label: 'Avaliacao NPS', icon: Star, href: `${OB}/area-vip/nps` },
-        { label: 'Avaliacao das Solicitacoes', icon: Star, href: `${OB}/area-vip/avaliacoes` },
-        { label: 'Usuarios do APP', icon: Users, href: `${OB}/area-vip/usuarios-app` },
-      ] },
     ] },
     { label: 'Obrigacoes', icon: List, href: `${OB}/obrigacoes` },
     { label: 'Lista de Entregas', icon: CheckCircle, href: `${OB}/entregas` },
@@ -173,11 +160,14 @@ const NAV: NavItem[] = [
   { label: 'Financeiro', icon: DollarSign, children: [
     { label: 'Faturamento',    href: '/sistema/financeiro/faturamento',    icon: DollarSign },
     { label: 'Cobrança',       href: '/sistema/financeiro/cobranca',       icon: AlertTriangle },
-    { label: 'Lançar Entrada', href: '/sistema/financeiro/lancar-entrada',  icon: ArrowDownCircle },
-    { label: 'Lançar Despesa', href: '/sistema/financeiro/lancar-despesa',  icon: ArrowUpCircle },
-    { label: 'Despesas Fixas', href: '/sistema/financeiro/despesas-fixas',  icon: Repeat },
-    { label: 'Contas a Pagar', href: '/sistema/financeiro/contas-a-pagar', icon: Receipt },
-    { label: 'Metas e comissões', href: '/sistema/financeiro/metas-comissoes', icon: Target, so: 'nauta' },
+    { label: 'Lançar Entrada', href: '/sistema/financeiro/lancar-entrada',  icon: ArrowDownCircle, so: 'atuan' },
+    { label: 'Lançar Despesa', href: '/sistema/financeiro/lancar-despesa',  icon: ArrowUpCircle, so: 'atuan' },
+    { label: 'Despesas Fixas', href: '/sistema/financeiro/despesas-fixas',  icon: Repeat, so: 'atuan' },
+    { label: 'Contas a Pagar', href: '/sistema/financeiro/contas-a-pagar', icon: Receipt, so: 'atuan' },
+    // 24/11/2026 (usuário, Nauta): as 4 telas acima viram "Lançamentos" (uma janela só, com abas)
+    // e "Metas e comissões" passou para dentro de Cobrança
+    { label: 'Lançamentos', href: '/sistema/financeiro/lancamentos', icon: ArrowDownCircle, so: 'nauta',
+      ativoEm: ['/sistema/financeiro/lancar-entrada', '/sistema/financeiro/lancar-despesa', '/sistema/financeiro/despesas-fixas', '/sistema/financeiro/contas-a-pagar'] },
   ] },
   { label: 'Sugestões', href: '/sistema/sugestoes', icon: Lightbulb, so: 'atuan' },
   { label: 'Configurações', href: '/sistema/configuracoes', icon: Settings, so: 'atuan' },

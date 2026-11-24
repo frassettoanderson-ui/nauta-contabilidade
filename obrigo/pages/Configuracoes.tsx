@@ -1,11 +1,60 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { Save, Settings, Trash2, Mail, Pencil, ChevronsRight } from 'lucide-react';
 import { api, ApiError } from '../lib/api';
 import { useAuth, temPermissao } from '../lib/auth';
 import { useToast } from '../components/ui';
 import type { Departamento } from '../lib/tipos';
 import EmailModeloModal, { type ModeloEmail } from './EmailModeloModal';
+import AutomacaoPastas from './AutomacaoPastas';
+import Assinaturas from './robo/Assinaturas';
+import DriveConfig from './robo/DriveConfig';
+import EnvioManual from './robo/EnvioManual';
+import Revisao from './robo/Revisao';
+
+// 24/11/2026 (usuário): Configurações gerais juntam as configurações do sistema, a automação de pastas e o
+// que era o menu e-Contínuo (Configurar obrigações, Conectar Google Drive, Envio manual, Revisão) — em abas.
+const ABAS = [
+  { id: 'geral', label: 'Geral' },
+  { id: 'automacao', label: 'Automação de pastas' },
+  { id: 'obrigacoes', label: 'Configurar obrigações' },
+  { id: 'drive', label: 'Conectar Google Drive' },
+  { id: 'envio', label: 'Envio manual' },
+  { id: 'revisao', label: 'Revisão' },
+] as const;
+
+export default function Configuracoes() {
+  const [params, setParams] = useSearchParams();
+  const aba = ABAS.some((a) => a.id === params.get('aba')) ? params.get('aba')! : 'geral';
+  return (
+    <div className="-m-6 min-h-full bg-fundo p-5 text-[13px]">
+      <div className="mb-3 flex items-center justify-between">
+        <div className="flex items-center gap-2 text-slate-500">
+          <Settings size={16} className="text-slate-400" />
+          <span>Sistema</span><span className="text-slate-300">›</span>
+          <span className="text-slate-700">Configuracoes gerais do Sistema [F1]</span>
+        </div>
+      </div>
+      <div className="mb-4 flex flex-wrap gap-1 border-b border-slate-200">
+        {ABAS.map((a) => (
+          <button key={a.id} onClick={() => setParams(a.id === 'geral' ? {} : { aba: a.id })}
+            className={`-mb-px rounded-t border px-3 py-1.5 text-[12px] font-medium ${aba === a.id ? 'border-slate-200 border-b-white bg-white text-marca-600' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>
+            {a.label}
+          </button>
+        ))}
+      </div>
+      {/* as telas do e-Contínuo têm margem negativa própria (eram telas inteiras): aqui ficam dentro da aba */}
+      <div className="[&>div.-m-6]:m-0 [&>div.-m-6]:p-0">
+        {aba === 'geral' && <ConfigGeral />}
+        {aba === 'automacao' && <AutomacaoPastas />}
+        {aba === 'obrigacoes' && <Assinaturas />}
+        {aba === 'drive' && <DriveConfig />}
+        {aba === 'envio' && <EnvioManual />}
+        {aba === 'revisao' && <Revisao />}
+      </div>
+    </div>
+  );
+}
 
 const INP = 'block w-full rounded border border-slate-300 bg-white px-2 py-1 text-[12px] text-slate-700 outline-none focus:border-marca-400 focus:ring-1 focus:ring-marca-100';
 const LBL = 'mb-0.5 block text-[12px] font-medium text-slate-600';
@@ -39,9 +88,8 @@ const OPC_DISPARAR = ['Departamento correspondente a obrigacao/tarefa', 'Um depa
 
 const blocoVazio = (modo: string, fim = '23:59'): Bloco => ({ modo, ini: '08:00', fim });
 
-export default function Configuracoes() {
+function ConfigGeral() {
   const { sessao } = useAuth();
-  const navigate = useNavigate();
   const toast = useToast();
   const pode = temPermissao(sessao, 'admin_escritorio');
 
@@ -111,7 +159,9 @@ export default function Configuracoes() {
   async function salvar() {
     setSalvando(true);
     try {
-      await api.put('/escritorio', { nome: dados!.nome, cnpj: dados!.cnpj, config: dados!.config });
+      const { automacaoPastas: _a, roboAprovacao: _r, ...config } = dados!.config as Cfg & { automacaoPastas?: unknown; roboAprovacao?: unknown };
+      void _a; void _r;
+      await api.put('/escritorio', { nome: dados!.nome, cnpj: dados!.cnpj, config });
       toast('ok', 'Configuracoes salvas.');
     } catch (e) { toast('erro', e instanceof ApiError ? e.message : 'Erro ao salvar.'); }
     finally { setSalvando(false); }
@@ -149,16 +199,7 @@ export default function Configuracoes() {
   const sab = exp.sabado ?? blocoVazio('Bloqueado');
 
   return (
-    <div className="-m-6 min-h-full bg-fundo p-5 text-[13px]">
-      <div className="mb-4 flex items-center justify-between">
-        <div className="flex items-center gap-2 text-slate-500">
-          <Settings size={16} className="text-slate-400" />
-          <span>Sistema</span><span className="text-slate-300">›</span>
-          <span className="text-slate-700">Configuracoes gerais do Sistema [F1]</span>
-        </div>
-        <input className="w-56 rounded border border-slate-300 bg-white px-2 py-1 text-[12px]" placeholder="Central de ajuda" disabled />
-      </div>
-
+    <div>
       <div className="space-y-1">
         {/* 1. Comportamento padrao nas entregas */}
         <Secao titulo="Comportamento padrao nas entregas" aberto={!!aberto.entregas} onToggle={() => toggle('entregas')}>
@@ -202,7 +243,7 @@ export default function Configuracoes() {
               <thead><tr className="border-b border-slate-200 text-left text-[12px] font-semibold text-slate-600">
                 <th className="px-4 py-2">
                   <span className="inline-flex items-center gap-1">Departamento
-                    <button title="Cadastrar departamento" onClick={() => navigate('/cadastros')} className="text-marca-500 hover:text-marca-700"><Pencil size={13} /></button>
+                    <button title="Departamentos e usuarios ficam no cadastro de usuarios do sistema" onClick={() => { window.location.href = '/sistema/usuarios/consultar'; }} className="text-marca-500 hover:text-marca-700"><Pencil size={13} /></button>
                   </span>
                 </th>
                 <th className="px-4 py-2">Responsavel padrao</th>

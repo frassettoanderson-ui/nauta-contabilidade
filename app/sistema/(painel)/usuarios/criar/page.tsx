@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { UserPlus, Loader2, Check } from 'lucide-react'
-import { createUsuario } from '@/lib/api'
+import DepartamentosPicker from '@/components/sistema/DepartamentosPicker'
 
 const FIELD = 'w-full h-11 px-4 rounded-xl text-sm text-white placeholder-gray-600 outline-none'
 const FS = { background: 'var(--sys-surface-3)', border: '1px solid var(--sys-border-2)' }
@@ -19,6 +19,7 @@ export default function CriarUsuarioPage() {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [role, setRole] = useState('comercial')
+  const [departamentos, setDepartamentos] = useState<string[]>([])
   const [loading, setLoading] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
 
@@ -27,9 +28,14 @@ export default function CriarUsuarioPage() {
     if (!username.trim() || !password) return
     setLoading(true); setMsg(null)
     try {
-      await createUsuario(username.trim(), password, role)
-      setMsg({ ok: true, text: `Usuário "${username.trim()}" criado. Ele troca a senha no 1º acesso.` })
-      setUsername(''); setPassword(''); setRole('comercial')
+      const r = await fetch('/api/sistema/usuarios', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: username.trim(), password, role, departamentos }),
+      })
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(j.error || 'Erro ao criar usuário.')
+      setMsg({ ok: true, text: `Usuário "${username.trim()}" criado. Ele troca a senha no 1º acesso.${j.avisoObrigo ? ' (Atenção: não atualizou nas Acessórias agora — use "Sincronizar com Acessórias" em Consultar.)' : ''}` })
+      setUsername(''); setPassword(''); setRole('comercial'); setDepartamentos([])
     } catch (err) {
       setMsg({ ok: false, text: err instanceof Error ? err.message : 'Erro ao criar usuário.' })
     } finally { setLoading(false) }
@@ -58,6 +64,11 @@ export default function CriarUsuarioPage() {
           <select className={`${FIELD} [&>option]:text-gray-900 [&>option]:bg-white`} style={FS} value={role} onChange={e => setRole(e.target.value)}>
             {CARGOS.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
           </select>
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-gray-400 mb-1.5">Departamentos (Acessórias)</label>
+          <DepartamentosPicker value={departamentos} onChange={setDepartamentos} />
+          <p className="text-[11px] text-gray-500 mt-1">Define de quais departamentos a pessoa faz parte nas Acessórias (Obrigô).</p>
         </div>
 
         {msg && (

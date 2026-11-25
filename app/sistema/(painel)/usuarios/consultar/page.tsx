@@ -6,7 +6,9 @@ import { listUsuariosFull, deleteUsuario, resetSenhaUsuario, type UsuarioFull } 
 import EditUsuarioModal from '@/components/sistema/EditUsuarioModal'
 import DepartamentosPicker from '@/components/sistema/DepartamentosPicker'
 
-type UsuarioComDeps = UsuarioFull & { departamentos?: string[] | null }
+type UsuarioComDeps = UsuarioFull & { departamentos?: string[] | null; escritorios?: string[] | null }
+// 25/11/2026 (usuário): liberar Nauta / Atuan (e MEIs, Vértice) para cada usuário
+const ESCRITORIOS: [string, string][] = [['nauta', 'Nauta'], ['atuan', 'Atuan'], ['meis', 'MEIs'], ['vertice', 'Vértice']]
 
 const ROLE_LABEL: Record<string, string> = {
   admin: 'Admin', gerente: 'Gerente', comercial: 'Comercial',
@@ -17,6 +19,7 @@ export default function ConsultarUsuariosPage() {
   const [users, setUsers] = useState<UsuarioComDeps[]>([])
   const [depsEdit, setDepsEdit] = useState<{ id: string; v: string[] } | null>(null)
   const [sincronizando, setSincronizando] = useState(false)
+  const [escEdit, setEscEdit] = useState<{ id: string; v: string[] } | null>(null)
   const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState<UsuarioFull | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -47,6 +50,18 @@ export default function ConsultarUsuariosPage() {
       if (!r.ok) throw new Error(j.error || 'Erro ao salvar.')
       if (j.avisoObrigo) alert('Salvo aqui, mas as Acessórias não atualizaram agora: ' + j.avisoObrigo)
       setDepsEdit(null); load()
+    } catch (e) { alert('Erro: ' + (e instanceof Error ? e.message : '')) }
+    finally { setBusyId(null) }
+  }
+  async function salvarEsc() {
+    if (!escEdit) return
+    if (!escEdit.v.length) { alert('Deixe pelo menos um escritório liberado.'); return }
+    setBusyId(escEdit.id)
+    try {
+      const r = await fetch(`/api/sistema/usuarios/${escEdit.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ escritorios: escEdit.v }) })
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(j.error || 'Erro ao salvar.')
+      setEscEdit(null); load()
     } catch (e) { alert('Erro: ' + (e instanceof Error ? e.message : '')) }
     finally { setBusyId(null) }
   }
@@ -100,7 +115,31 @@ export default function ConsultarUsuariosPage() {
                     <span key={d} className="text-[11px] px-2 py-0.5 rounded-full text-gray-300" style={{ background: 'var(--sys-surface-3)', border: '1px solid var(--sys-border-2)' }}>{d}</span>
                   ))}
                   {!(u.departamentos ?? []).length && <span className="text-[11px] text-gray-600">sem departamento</span>}
+                  <span className="text-[11px] text-gray-500 ml-1">Escritórios:</span>
+                  {ESCRITORIOS.filter(([s]) => (u.escritorios ?? []).includes(s)).map(([s, n]) => (
+                    <span key={s} className="text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ background: 'color-mix(in srgb, var(--sys-accent) 12%, transparent)', color: 'var(--sys-accent)' }}>{n}</span>
+                  ))}
+                  {!(u.escritorios ?? []).length && <span className="text-[11px] text-red-400">nenhum (só abre a Atuan)</span>}
                 </div>
+                {escEdit?.id === u.id && (
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    {[['nauta', 'Nauta'], ['atuan', 'Atuan'], ['meis', 'MEIs'], ['vertice', 'Vértice']].map(([s, n]) => {
+              const on = escEdit.v.includes(s)
+              return (
+                <button key={s} type="button" onClick={() => setEscEdit({ id: u.id, v: on ? escEdit.v.filter(x => x !== s) : [...escEdit.v, s] })}
+                  className="px-2.5 h-8 rounded-lg text-xs font-semibold"
+                  style={on ? { background: 'color-mix(in srgb, var(--sys-accent) 18%, transparent)', border: '1px solid var(--sys-accent)', color: 'var(--sys-accent)' }
+                    : { background: 'var(--sys-surface-3)', border: '1px solid var(--sys-border-2)', color: '#9ca3af' }}>
+                  {on ? '✓ ' : ''}{n}
+                </button>
+              )
+            })}
+                    <button onClick={salvarEsc} disabled={busyId === u.id} className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg text-xs font-semibold text-white disabled:opacity-50" style={{ background: 'var(--sys-accent)' }}>
+                      {busyId === u.id ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />} Salvar
+                    </button>
+                    <button onClick={() => setEscEdit(null)} className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg text-xs font-semibold text-gray-400" style={{ background: 'var(--sys-surface-3)' }}><X size={13} /> Cancelar</button>
+                  </div>
+                )}
                 {depsEdit?.id === u.id && (
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     <DepartamentosPicker value={depsEdit.v} onChange={v => setDepsEdit({ id: u.id, v })} compacto />
@@ -112,6 +151,10 @@ export default function ConsultarUsuariosPage() {
                 )}
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
+                <button onClick={() => setEscEdit({ id: u.id, v: u.escritorios ?? [] })} title="Escritórios liberados (Nauta, Atuan...)"
+                  className="inline-flex items-center gap-1.5 px-3 h-9 rounded-lg text-xs font-semibold text-gray-300" style={{ background: 'var(--sys-surface-3)', border: '1px solid var(--sys-border-2)' }}>
+                  <KeyRound size={14} /> Escritórios
+                </button>
                 <button onClick={() => setDepsEdit({ id: u.id, v: u.departamentos ?? [] })} title="Departamentos nas Acessórias"
                   className="inline-flex items-center gap-1.5 px-3 h-9 rounded-lg text-xs font-semibold text-gray-300" style={{ background: 'var(--sys-surface-3)', border: '1px solid var(--sys-border-2)' }}>
                   <Building2 size={14} /> Departamentos

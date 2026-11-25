@@ -23,6 +23,15 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   const { role, menu_perms, departamentos } = body
   if (role && !ROLES.includes(role)) return NextResponse.json({ error: 'Cargo inválido' }, { status: 400 })
 
+  // 25/11/2026 (usuário): liberar/tirar escritórios (Nauta, Atuan, MEIs, Vértice) pela tela Consultar
+  if (Array.isArray(body.escritorios) && !('role' in body) && !('menu_perms' in body) && !('departamentos' in body)) {
+    const esc: string[] = body.escritorios.map(String)
+    if (!esc.length) return NextResponse.json({ error: 'Deixe pelo menos um escritório liberado.' }, { status: 400 })
+    await pool.query(`DELETE FROM usuario_empresas ue USING empresas e WHERE ue.empresa_id = e.id AND ue.admin_user_id = $1 AND NOT (e.slug = ANY($2))`, [params.id, esc])
+    await pool.query(`INSERT INTO usuario_empresas (admin_user_id, empresa_id) SELECT $1, e.id FROM empresas e WHERE e.slug = ANY($2) AND NOT EXISTS (SELECT 1 FROM usuario_empresas x WHERE x.admin_user_id = $1 AND x.empresa_id = e.id)`, [params.id, esc])
+    const avisoObrigo = await sincronizarUsuariosObrigoSemFalhar()
+    return NextResponse.json({ ok: true, avisoObrigo })
+  }
   // 24/11/2026: só os departamentos (tela Consultar) — não mexe em cargo/menu
   if (!('role' in body) && !('menu_perms' in body) && Array.isArray(departamentos)) {
     await pool.query(`UPDATE admin_users SET departamentos = $1 WHERE id = $2`, [departamentos.map(String), params.id])

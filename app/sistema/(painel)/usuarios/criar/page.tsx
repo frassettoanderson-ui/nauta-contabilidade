@@ -20,6 +20,7 @@ export default function CriarUsuarioPage() {
   const [password, setPassword] = useState('')
   const [role, setRole] = useState('comercial')
   const [departamentos, setDepartamentos] = useState<string[]>([])
+  const [escritorios, setEscritorios] = useState<string[]>(['nauta', 'atuan'])
   const [loading, setLoading] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
 
@@ -30,7 +31,7 @@ export default function CriarUsuarioPage() {
     try {
       const r = await fetch('/api/sistema/usuarios', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: username.trim(), password, role, departamentos }),
+        body: JSON.stringify({ username: username.trim(), password, role, departamentos, escritorios }),
       })
       const j = await r.json().catch(() => ({}))
       if (!r.ok) throw new Error(j.error || 'Erro ao criar usuário.')
@@ -66,6 +67,20 @@ export default function CriarUsuarioPage() {
           </select>
         </div>
         <div>
+          <label className="block text-xs font-semibold text-gray-400 mb-1.5">Escritórios liberados</label>
+          <div className="flex flex-wrap gap-1.5 mb-3">
+            {[['nauta', 'Nauta'], ['atuan', 'Atuan'], ['meis', 'MEIs'], ['vertice', 'Vértice']].map(([s, n]) => {
+              const on = escritorios.includes(s)
+              return (
+                <button key={s} type="button" onClick={() => setEscritorios(on ? escritorios.filter(x => x !== s) : [...escritorios, s])}
+                  className="px-2.5 h-8 rounded-lg text-xs font-semibold"
+                  style={on ? { background: 'color-mix(in srgb, var(--sys-accent) 18%, transparent)', border: '1px solid var(--sys-accent)', color: 'var(--sys-accent)' }
+                    : { background: 'var(--sys-surface-3)', border: '1px solid var(--sys-border-2)', color: '#9ca3af' }}>
+                  {on ? '✓ ' : ''}{n}
+                </button>
+              )
+            })}
+          </div>
           <label className="block text-xs font-semibold text-gray-400 mb-1.5">Departamentos (Acessórias)</label>
           <DepartamentosPicker value={departamentos} onChange={setDepartamentos} />
           <p className="text-[11px] text-gray-500 mt-1">Define de quais departamentos a pessoa faz parte nas Acessórias (Obrigô).</p>

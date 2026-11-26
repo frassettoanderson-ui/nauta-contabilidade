@@ -14,7 +14,7 @@ import GuiasAprovar from './GuiasAprovar';
 interface Arquivo { i: number; nome: string; existe: boolean; tamanho?: number }
 interface Pedido {
   n: string | number; tipo: string; cliente?: string; resumo: string; documento?: string; depto?: string; fone?: string;
-  criado?: number; pasta?: string; arquivos: Arquivo[]; textos: string[]; na_fila?: boolean; travado?: boolean;
+  criado?: number; pasta?: string; arquivos: Arquivo[]; textos: string[]; na_fila?: boolean; travado?: boolean; vencida?: string;
 }
 interface Feito { n: string | number; resumo: string; status: string; por?: string; em?: number }
 interface Lista { pendentes: Pedido[]; recentes: Feito[] }
@@ -92,6 +92,7 @@ function EntregasAtuan() {
               <h3 className="font-semibold text-slate-800"><span className={`${BADGE} mr-1 bg-sky-100 text-sky-700`}>nº {p.n}</span> {p.cliente || p.resumo}</h3>
               <p className="text-slate-500">{p.documento || p.resumo}{p.depto ? ` · ${p.depto}` : ''}{p.fone ? ` · para ${p.fone}` : ''} · pedido em {quando(p.criado)}</p>
               {p.pasta && <p className="text-[12px] text-slate-400">Pasta: {p.pasta}</p>}
+              {p.vencida && <p className="mt-1 rounded border border-red-300 bg-red-50 px-2 py-1 font-semibold text-red-700">⚠ GUIA VENCIDA em {p.vencida} — confira antes de aprovar (talvez precise emitir de novo).</p>}
             </div>
             <div className="flex shrink-0 items-center gap-2">
               {p.tipo === 'envio' ? (

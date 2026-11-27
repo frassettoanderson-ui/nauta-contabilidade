@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
-import { Loader2, Check, CheckCircle2, Link2, Rocket, MessageCircle, Pencil, ClipboardCheck, X, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Copy, ExternalLink, Clock, Briefcase, LayoutGrid, List as ListIcon, Eye, EyeOff, Search, BellRing, Send } from 'lucide-react'
+import { Loader2, Check, CheckCircle2, Link2, Rocket, MessageCircle, Pencil, ClipboardCheck, X, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Copy, ExternalLink, Clock, Briefcase, LayoutGrid, List as ListIcon, Eye, EyeOff, Search, BellRing, Send, RefreshCw } from 'lucide-react'
 import { getOnboardingBoard, setOnboardingCheck, concluirOnboarding, gerarLinkCadastro, abrirFichaObrigo, enviarParaSocietario, type OnboardingCliente } from '@/lib/api'
 import { SETORES, itensDoSetor, podeEditarSetor, checksEfetivos, setorConcluido, setorItensCompletos, tudoConcluido, doneKey, ITEM_CADASTRO, type SetorId } from '@/lib/onboarding-checklist'
 import { ONBOARDING_CATEGORIAS } from '@/lib/onboarding'
@@ -129,6 +129,21 @@ export default function OnboardingPage() {
   const [paraSocietario, setParaSocietario] = useState<OnboardingCliente | null>(null)
   // 23/11/2026 (usuário): Nauta — botão "Avisar Guilherme": abre os dados do novo cliente (editáveis) e, no ok, manda ao Guilherme
   const [avisoGui, setAvisoGui] = useState<OnboardingCliente | null>(null)
+  // 27/11/2026 (usuário): botão "Atualizar tudo" — Obrigô, CRM da Elliza e pastas do Drive (normalmente é automático; aqui é manual)
+  const [atualizando, setAtualizando] = useState<string | null>(null)
+  async function atualizarTudo(c: OnboardingCliente) {
+    if (!window.confirm(`Atualizar tudo de ${c.emp_nome || c.nome}?
+
+O Obrigô, o CRM e as pastas do Drive serão acertados com os dados do cadastro.`)) return
+    setAtualizando(c.id)
+    try {
+      const r = await fetch('/api/onboarding/atualizar-tudo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ leadId: c.id }) })
+      const j = await r.json().catch(() => ({}))
+      alert(r.ok ? `Atualizado. ✅
+
+${j.msg || ''}` : (j.error || 'Não consegui atualizar.'))
+    } catch { alert('Não consegui atualizar.') } finally { setAtualizando(null) }
+  }
   async function abrirCadastro(c: OnboardingCliente) {
     setAbrindo(c.id)
     try {
@@ -305,6 +320,7 @@ export default function OnboardingPage() {
                         <MiniBtn title="Anotações do cliente" onClick={() => setAnotacoesLead({ id: c.id, nome: c.emp_nome || c.nome })} color="var(--sys-accent)"><Clock size={14} /></MiniBtn>
                         <MiniBtn title="Enviar para o Societário (novo formulário no Kanban)" onClick={() => setParaSocietario(c)} color="#f59e0b"><Briefcase size={14} /></MiniBtn>
                         {ehNauta && <MiniBtn title="Avisar Erviton (novo cliente)" onClick={() => setAvisoGui(c)} color="#38bdf8"><BellRing size={14} /></MiniBtn>}
+                        <MiniBtn title="Atualizar tudo (Obrigô, CRM e pastas)" onClick={() => atualizarTudo(c)} color="#a78bfa">{atualizando === c.id ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}</MiniBtn>
                       <MiniBtn title="Cadastro (Obrigô)" onClick={() => abrirCadastro(c)} color="#22c55e">
                           {abrindo === c.id ? <Loader2 size={15} className="animate-spin" /> : <ClipboardCheck size={15} />}
                         </MiniBtn>
@@ -373,6 +389,7 @@ export default function OnboardingPage() {
                       <MiniBtn title="Anotações do cliente" onClick={() => setAnotacoesLead({ id: c.id, nome: c.emp_nome || c.nome })} color="var(--sys-accent)"><Clock size={14} /></MiniBtn>
                       {!meiNauta && <MiniBtn title="Enviar para o Societário (novo formulário no Kanban)" onClick={() => setParaSocietario(c)} color="#f59e0b"><Briefcase size={14} /></MiniBtn>}
                       {ehNauta && <MiniBtn title="Avisar Erviton (novo cliente)" onClick={() => setAvisoGui(c)} color="#38bdf8"><BellRing size={14} /></MiniBtn>}
+                        <MiniBtn title="Atualizar tudo (Obrigô, CRM e pastas)" onClick={() => atualizarTudo(c)} color="#a78bfa">{atualizando === c.id ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}</MiniBtn>
                       <MiniBtn title="Cadastro (Obrigô)" onClick={() => abrirCadastro(c)} color="#22c55e">
                         {abrindo === c.id ? <Loader2 size={15} className="animate-spin" /> : <ClipboardCheck size={15} />}
                       </MiniBtn>

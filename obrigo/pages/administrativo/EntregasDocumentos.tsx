@@ -27,7 +27,18 @@ const BADGE = 'inline-flex items-center rounded px-2 py-0.5 text-[11px] font-sem
 // 13/11/2026: Atuan segue com a fila do PC; os outros escritórios (Nauta) usam a fila do servidor (Guias para aprovar).
 export default function EntregasDocumentos() {
   const { sessao } = useAuth();
-  return /atuan/i.test(sessao?.escritorio?.nome ?? '') ? <EntregasAtuan /> : <GuiasAprovar />;
+  // 27/11/2026 (usuário): a Atuan passou a usar a MESMA aprovação da Nauta (Guias para aprovar, no servidor). A fila antiga do PC
+  // continua embaixo (cobranças, boas-vindas e pedidos que ainda passam por ela). Cada escritório vê só os seus documentos.
+  if (!/atuan/i.test(sessao?.escritorio?.nome ?? '')) return <GuiasAprovar />;
+  return (
+    <div className="space-y-8">
+      <GuiasAprovar />
+      <div>
+        <h2 className="mb-2 text-sm font-semibold text-slate-500">Outros pedidos de envio (fila do escritório)</h2>
+        <EntregasAtuan />
+      </div>
+    </div>
+  );
 }
 
 function EntregasAtuan() {

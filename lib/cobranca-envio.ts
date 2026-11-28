@@ -318,7 +318,8 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
 // 28/11/2026 (usuário): CRONOGRAMA DE COBRANÇA
 //   D-5 boleto (PIX + boleto) · D0 lembrete p/ quem não pagou · D+2 lembrete gentil · D+5 acompanhamento
-//   D+10 cobrança firme · D+30 cobrança firme · D+60 notificação final
+//   D+10 cobrança firme · D+30 aviso de consequências · D+60 notificação final
+// Regra do usuário: vale SEMPRE o vencimento em aberto mais antigo do cliente (quem tem atraso segue a etapa do mais antigo; o lembrete D0 do mês não vai).
 // Atraso conta do VENCIMENTO ORIGINAL (mês da competência + dia do honorário), não do link de atraso reemitido.
 // Domingo não envia: na segunda saem também as etapas que caíram no domingo. Máx. 1 mensagem de atraso por cliente por dia
 // (vale a etapa mais pesada). D-5/D0 não vão para quem paga no cartão recorrente ou no Pix Automático (débito automático).
@@ -329,7 +330,7 @@ export const CRONOGRAMA: { dias: number; rotulo: string; tipo?: TipoEnvio; model
   { dias: 2, rotulo: 'Lembrete gentil (2 dias)', modelo: 1 },
   { dias: 5, rotulo: 'Acompanhamento (5 dias)', modelo: 2 },
   { dias: 10, rotulo: 'Cobrança firme (10 dias)', modelo: 3 },
-  { dias: 30, rotulo: 'Cobrança firme (30 dias)', modelo: 3 },
+  { dias: 30, rotulo: 'Aviso de consequências (30 dias)', modelo: 4 },
   { dias: 60, rotulo: 'Notificação final (60 dias)', modelo: 5 },
 ]
 const RELATORIO_FONE = process.env.REGUA_RELATORIO_FONE || '5548998666438' // Erviton
@@ -360,6 +361,7 @@ export async function rodarRegua(opts: { hoje?: Date; intervaloMs?: [number, num
   for (const e of CRONOGRAMA.filter(x => x.modelo).sort((a, b) => b.dias - a.dias)) {
     const tipo = tipoEtapa(e)
     const r = await pool.query(
+      // 28/11/2026 (usuário: "a regra é sempre considerar o vencimento mais antigo"): a etapa do cliente sai do honorário em aberto MAIS ANTIGO
       `SELECT * FROM (
          SELECT DISTINCT ON (fc.lead_id) fc.id AS cobranca_id, fc.lead_id, COALESCE(c.emp_nome, l.nome) AS empresa, fc.valor,
                 (${VENC_ORIG}) AS venc_orig
@@ -367,11 +369,11 @@ export async function rodarRegua(opts: { hoje?: Date; intervaloMs?: [number, num
            JOIN leads l ON l.id = fc.lead_id
            LEFT JOIN clientes c ON c.lead_id = l.id
           WHERE fc.status IN ('PENDING','OVERDUE') AND fc.tipo = 'honorario'
-            AND (${VENC_ORIG}) = ANY($1::date[])
             AND COALESCE(l.contabilidade, 'atuan') <> 'nauta'
             AND COALESCE(c.situacao, 'ativo') <> 'inativo'
-            AND NOT EXISTS (SELECT 1 FROM cobranca_envios ce WHERE ce.cobranca_id = fc.id AND ce.ok = true AND ce.tipo = $2)
-          ORDER BY fc.lead_id, fc.vencimento) x
+          ORDER BY fc.lead_id, (${VENC_ORIG}), fc.vencimento) x
+        WHERE x.venc_orig = ANY($1::date[])
+          AND NOT EXISTS (SELECT 1 FROM cobranca_envios ce WHERE ce.cobranca_id = x.cobranca_id AND ce.ok = true AND ce.tipo = $2)
         ORDER BY empresa`, [datas(e.dias), tipo]
     )
     for (const row of r.rows) {
@@ -405,6 +407,8 @@ export async function rodarRegua(opts: { hoje?: Date; intervaloMs?: [number, num
           AND COALESCE(c.situacao, 'ativo') <> 'inativo'
           AND NOT EXISTS (SELECT 1 FROM cobranca_envios ce WHERE ce.cobranca_id = fc.id AND ce.ok = true
                             AND (ce.tipo = $2 OR ($2 = 'disponivel' AND ce.tipo = 'lembrete')))
+          AND ($2 <> 'vencimento' OR NOT EXISTS (SELECT 1 FROM financeiro_cobrancas o WHERE o.lead_id = fc.lead_id AND o.tipo = 'honorario'
+                            AND o.status IN ('PENDING','OVERDUE') AND o.id <> fc.id AND o.competencia < fc.competencia)) -- vale o vencimento mais antigo
         ORDER BY empresa`, [datas(e.dias), e.tipo]
     )
     for (const row of r.rows) {

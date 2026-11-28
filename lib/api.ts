@@ -653,6 +653,9 @@ export function cancelarPixAutomatico(leadId: string): Promise<{ ok: boolean }> 
 export interface CartaoRecorrenteRow { ativo: boolean; assinatura: string | null; link: string | null; vencimento: string | null; valor: number | null; envio?: { envios: { canal: string; ok: boolean; erro?: string }[] } | null }
 export function getCartaoRecorrente(leadId: string): Promise<CartaoRecorrenteRow> { return fetch(`/api/financeiro/envios?leadId=${encodeURIComponent(leadId)}&cartao=1`).then(r => json(r)) }
 export function setCartaoRecorrente(leadId: string, ativar: boolean, enviarLink = false): Promise<CartaoRecorrenteRow> { return postEnvios({ leadId, cartaoRecorrente: ativar, enviarLink }).then(r => json(r)) }
+export interface LoteCartaoRow { inicio: string; ativar: boolean; total: number; feitos: number; fim?: string; itens: { leadId: string; empresa: string; ok: boolean; msg: string }[] }
+export function iniciarLoteCartao(leadIds: string[], ativar: boolean, enviarLink = true): Promise<LoteCartaoRow> { return postEnvios({ cartaoLote: leadIds, ativar, enviarLink }).then(r => json(r)) }
+export function getLoteCartao(): Promise<LoteCartaoRow | null> { return fetch('/api/financeiro/envios?cartaoLote=1').then(r => json(r)) }
 
 // ─── CONTAS A PAGAR ──────────────────────────────────────────────────────────
 export interface ContaPagarRow {

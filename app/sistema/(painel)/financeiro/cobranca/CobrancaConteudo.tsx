@@ -6,7 +6,7 @@ import { ptBR } from 'date-fns/locale'
 import { Loader2, Search, DollarSign, MessageCircle, X, Plus, Trash2, Phone, Mail, Smartphone, CalendarClock, ChevronUp, ChevronDown, ChevronsUpDown, ExternalLink, RefreshCw, Send, Copy, Zap, AlertTriangle, Check, Link2, CreditCard } from 'lucide-react'
 import { referenciaDe } from '@/lib/referencia'
 import { MODELOS_COBRANCA, preencherModelo } from '@/lib/cobranca-modelos'
-import { listFinanceiro, listPagamentos, addPagamento, deletePagamento, listEventos, addEvento, asaasResumo, asaasSincronizar, asaasEnviarLink, cobrarComModelo, cobrarTodosComModelo, lembrarBoleto, lembrarTodosBoletos, enviosResumo, enviarCobrancaAgora, listEnviosCobranca, gerarPixAutomatico, getPixAutomatico, cancelarPixAutomatico, getCartaoRecorrente, setCartaoRecorrente, type CartaoRecorrenteRow, type PagamentoRow, type EventoRow, type AsaasResumo, type AsaasResumoItem, type EnviosResumo, type EnvioRow, type PixAutoRow, type TipoEnvioCobranca } from '@/lib/api'
+import { listFinanceiro, listPagamentos, addPagamento, deletePagamento, listEventos, addEvento, asaasResumo, asaasSincronizar, asaasEnviarLink, cobrarComModelo, cobrarTodosComModelo, lembrarBoleto, lembrarTodosBoletos, enviosResumo, enviarCobrancaAgora, listEnviosCobranca, gerarPixAutomatico, getPixAutomatico, cancelarPixAutomatico, getCartaoRecorrente, setCartaoRecorrente, iniciarLoteCartao, getLoteCartao, type LoteCartaoRow, type CartaoRecorrenteRow, type PagamentoRow, type EventoRow, type AsaasResumo, type AsaasResumoItem, type EnviosResumo, type EnvioRow, type PixAutoRow, type TipoEnvioCobranca } from '@/lib/api'
 
 type Row = Record<string, unknown>
 const s = (v: unknown) => String(v ?? '')
@@ -87,6 +87,23 @@ export default function FinanceiroPage() {
   const [cobrar, setCobrar] = useState<Row | 'todos' | 'selecionados' | null>(null)
   // 28/11/2026 (usuário): flags para ticar as empresas e mandar um modelo só para as marcadas (ex.: Acompanhamento p/ uns, Cobrança firme p/ outros)
   const [marcados, setMarcados] = useState<Set<string>>(new Set())
+  const [lote, setLote] = useState<LoteCartaoRow | null>(null)
+  const [loteAberto, setLoteAberto] = useState(false)
+  useEffect(() => { getLoteCartao().then(l => { if (l && !l.fim) { setLote(l); setLoteAberto(true) } }).catch(() => {}) }, [])
+  useEffect(() => {
+    if (!lote || lote.fim) return
+    const t = setInterval(() => getLoteCartao().then(l => { if (l) setLote(l); if (l?.fim) load() }).catch(() => {}), 5000)
+    return () => clearInterval(t)
+  }, [lote])
+  async function loteCartao(ativar: boolean) {
+    const n = marcados.size
+    const txt = ativar
+      ? `Ativar o CARTÃO DE CRÉDITO RECORRENTE para ${n} empresa(s) marcada(s)?\n\nCada uma recebe por WhatsApp e e-mail o link para pagar a próxima mensalidade com o cartão (as seguintes são cobradas no cartão automaticamente). As mensagens saem uma a uma, com 1 a 1,5 min de intervalo. Quem já está no cartão não recebe de novo.`
+      : `Voltar ${n} empresa(s) marcada(s) para boleto/PIX? (nenhuma mensagem é enviada)`
+    if (!confirm(txt)) return
+    try { const l = await iniciarLoteCartao([...marcados], ativar, true); setLote(l); setLoteAberto(true); setMarcados(new Set()) }
+    catch (e) { alert('Cartão recorrente: ' + ((e as Error).message || 'erro')) }
+  }
   const marcar = (id: string) => setMarcados(m => { const n = new Set(m); if (n.has(id)) n.delete(id); else n.add(id); return n })
   // Abas: Atuan (em atraso, cobrança automática/manual) e Nauta Contabilidade (todos os clientes, só baixa manual)
   const [aba, setAba] = useState<'atuan' | 'avencer' | 'nauta'>('atuan')
@@ -282,13 +299,41 @@ export default function FinanceiroPage() {
       {/* Abas por escritório */}
       <div className="flex items-end gap-1 mb-5 border-b" style={{ borderColor: 'var(--sys-border)' }}>
         {([['atuan', 'Vencidos', qtdAtuan], ['avencer', 'A vencer', base.filter(aVencer).length], ['nauta', 'Nauta Contabilidade', qtdNauta]] as const).map(([id, label, n]) => (
-          <button key={id} onClick={() => { setAba(id); if (id === 'avencer') setSort({ key: 'lembrete', dir: -1 }) }}
+          <button key={id} onClick={() => { setAba(id); setMarcados(new Set()); if (id === 'avencer') setSort({ key: 'lembrete', dir: -1 }) }}
             className="px-4 py-2.5 text-sm font-bold -mb-px border-b-2 transition-colors"
             style={{ borderColor: aba === id ? '#F47920' : 'transparent', color: aba === id ? '#F47920' : '#64748b' }}>
             {label} <span className="ml-1 text-[11px] font-semibold opacity-70">{rows ? n : '·'}</span>
           </button>
         ))}
       </div>
+      {/* Cartão recorrente em lote (28/11/2026) */}
+      {aba !== 'nauta' && (marcados.size > 0 || lote) && (
+        <div className="mb-3 rounded-xl p-3 flex flex-wrap items-center gap-2" style={{ background: 'rgba(14,165,233,0.08)', border: '1px solid rgba(14,165,233,0.3)' }}>
+          <CreditCard size={15} className="text-[#0ea5e9]" />
+          {marcados.size > 0 ? (
+            <>
+              <span className="text-xs font-semibold text-gray-200">{marcados.size} marcada(s) — cartão de crédito recorrente:</span>
+              <button onClick={() => loteCartao(true)} disabled={!!lote && !lote.fim} className="h-8 px-3 rounded-lg text-xs font-bold text-white disabled:opacity-50" style={{ background: 'linear-gradient(135deg, #0ea5e9, #0284c7)' }}>Ativar e enviar link</button>
+              <button onClick={() => loteCartao(false)} disabled={!!lote && !lote.fim} className="h-8 px-3 rounded-lg text-xs font-semibold disabled:opacity-50" style={{ background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.3)', color: '#f87171' }}>Voltar para boleto/PIX</button>
+              <button onClick={() => setMarcados(new Set())} className="h-8 px-3 rounded-lg text-xs text-gray-400 hover:text-white">Limpar seleção</button>
+            </>
+          ) : null}
+          {lote && (
+            <span className="text-xs text-gray-300 ml-auto inline-flex items-center gap-2">
+              {!lote.fim && <Loader2 size={12} className="animate-spin" />}
+              Lote cartão ({lote.ativar ? 'ativar' : 'voltar p/ boleto'}): {lote.feitos}/{lote.total}{lote.fim ? ' — concluído' : ''}
+              <button onClick={() => setLoteAberto(v => !v)} className="underline text-[#0ea5e9]">{loteAberto ? 'ocultar' : 'detalhes'}</button>
+              {lote.fim && <button onClick={() => setLote(null)} className="text-gray-500 hover:text-white"><X size={12} /></button>}
+            </span>
+          )}
+          {lote && loteAberto && lote.itens.length > 0 && (
+            <ul className="w-full mt-1 space-y-0.5 max-h-48 overflow-y-auto">
+              {lote.itens.map((i, k) => <li key={k} className="text-[11px]" style={{ color: i.ok ? '#86efac' : '#f87171' }}>{i.ok ? '✓' : '✗'} {i.empresa} — {i.msg}</li>)}
+            </ul>
+          )}
+        </div>
+      )}
+
       {aba === 'nauta' && rows !== null && (
         <p className="text-xs text-gray-500 mb-3 -mt-2 text-center">Clientes da Nauta Contabilidade: cobrança manual, fora do Asaas e da régua. Use <b>Marcar pago</b> quando o cliente pagar.</p>
       )}
@@ -305,11 +350,11 @@ export default function FinanceiroPage() {
           <table className="w-full text-sm whitespace-nowrap">
             <thead>
               <tr style={{ borderBottom: '1px solid var(--sys-border)' }}>
-                {aba === 'atuan' && (
+                {aba !== 'nauta' && (
                   <th className="pl-4 py-3 w-8">
                     <input type="checkbox" title="Marcar/desmarcar todos da lista" className="w-4 h-4 accent-[#0ea5e9] cursor-pointer"
-                      checked={sorted.length > 0 && sorted.every(r => marcados.has(s(r.lead_id)))}
-                      onChange={e => setMarcados(e.target.checked ? new Set(sorted.map(r => s(r.lead_id))) : new Set())} />
+                      checked={(aba === 'avencer' ? listaAVencer : sorted).length > 0 && (aba === 'avencer' ? listaAVencer : sorted).every(r => marcados.has(s(r.lead_id)))}
+                      onChange={e => setMarcados(e.target.checked ? new Set((aba === 'avencer' ? listaAVencer : sorted).map(r => s(r.lead_id))) : new Set())} />
                   </th>
                 )}
                 {COLS.map((col, i) => col.key ? (
@@ -335,7 +380,7 @@ export default function FinanceiroPage() {
                 return (
                   <tr key={s(r.lead_id)} onClick={() => setCobranca(r)}
                     className="cursor-pointer transition-colors hover:bg-white/[0.03]" style={{ borderBottom: '1px solid var(--sys-surface-4)' }}>
-                    {aba === 'atuan' && (
+                    {aba !== 'nauta' && (
                       <td className="pl-4 py-3 w-8" onClick={e => e.stopPropagation()}>
                         <input type="checkbox" className="w-4 h-4 accent-[#0ea5e9] cursor-pointer" checked={marcados.has(s(r.lead_id))}
                           onChange={() => marcar(s(r.lead_id))}

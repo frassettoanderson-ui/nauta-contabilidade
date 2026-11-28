@@ -1,7 +1,7 @@
 import pool from './db'
 import { emitCrmChange } from './realtime'
 import { getOrCreatePixAuto } from './pix-automatico'
-import { pixDaCobranca } from './asaas'
+import { pixDaCobranca, getCartaoRecorrente, setCartaoRecorrente } from './asaas'
 import { calcStatusFinanceiro, vencimentoAjustado } from './financeiro-calc'
 import { referenciaDe } from './referencia'
 import { gerarCobrancaAtraso } from './asaas'
@@ -658,4 +658,48 @@ export async function enviarLinkCartao(leadId: string, link: string, vencimento:
     catch (e) { const erro = (e as Error).message; await registrar(c, 'lembrete', 'email', c.email, corpo, false, erro); out.push({ canal: 'email', ok: false, erro }) }
   }
   return { envios: out }
+}
+
+
+// 28/11/2026: cartão recorrente EM LOTE (empresas marcadas na tela). Troca a assinatura de cada uma e, ao ativar, manda o link
+// com intervalo de 60–90 s entre mensagens (proteção do chip, igual à régua). Quem já estava no cartão não recebe de novo.
+type LoteCartao = { inicio: string; ativar: boolean; total: number; feitos: number; fim?: string
+  itens: { leadId: string; empresa: string; ok: boolean; msg: string }[] }
+let loteCartao: LoteCartao | null = null
+export const statusLoteCartao = () => loteCartao
+
+export function iniciarLoteCartao(leadIds: string[], ativar: boolean, enviarLink: boolean) {
+  if (loteCartao && !loteCartao.fim) throw new Error(`Já há um lote em andamento (${loteCartao.feitos}/${loteCartao.total}).`)
+  const ids = [...new Set(leadIds.map(String))].filter(Boolean)
+  if (!ids.length) throw new Error('Nenhuma empresa marcada.')
+  const lote: LoteCartao = { inicio: new Date().toISOString(), ativar, total: ids.length, feitos: 0, itens: [] }
+  loteCartao = lote
+  ;(async () => {
+    let enviouAntes = false
+    for (const id of ids) {
+      let empresa = id
+      try {
+        const q = (await pool.query(`SELECT COALESCE(c.emp_nome, l.nome) AS empresa, COALESCE(l.contabilidade,'atuan') AS contab
+                                       FROM leads l LEFT JOIN clientes c ON c.lead_id = l.id WHERE l.id = $1`, [id])).rows[0]
+        empresa = q?.empresa || id
+        if (!q) throw new Error('cliente não encontrado')
+        if (q.contab === 'nauta') throw new Error('Nauta: cobrança manual, fora do Asaas')
+        const antes = await getCartaoRecorrente(id)
+        if (antes.ativo === ativar) { lote.itens.push({ leadId: id, empresa, ok: true, msg: ativar ? 'já estava no cartão (sem nova mensagem)' : 'já estava em boleto/PIX' }); continue }
+        const r = await setCartaoRecorrente(id, ativar)
+        if (!ativar) { lote.itens.push({ leadId: id, empresa, ok: true, msg: 'voltou para boleto/PIX' }); continue }
+        if (!enviarLink) { lote.itens.push({ leadId: id, empresa, ok: true, msg: 'cartão ativado (sem mensagem)' }); continue }
+        if (!r.link) { lote.itens.push({ leadId: id, empresa, ok: true, msg: 'cartão ativado; sem fatura em aberto — link vai na próxima cobrança' }); continue }
+        if (enviouAntes) await sleep(60000 + Math.random() * 30000)
+        const env = await enviarLinkCartao(id, r.link, r.vencimento, r.valor)
+        enviouAntes = true
+        const falhas = env.envios.filter(x => !x.ok)
+        lote.itens.push({ leadId: id, empresa, ok: !falhas.length && env.envios.length > 0,
+          msg: !env.envios.length ? 'cartão ativado, mas sem WhatsApp/e-mail para mandar o link' : falhas.length ? 'cartão ativado; falha: ' + falhas.map(f => `${f.canal} ${f.erro}`).join('; ') : 'cartão ativado e link enviado (' + env.envios.map(x => x.canal).join(' + ') + ')' })
+      } catch (e) { lote.itens.push({ leadId: id, empresa, ok: false, msg: (e as Error).message }) }
+      finally { lote.feitos++ }
+    }
+    lote.fim = new Date().toISOString()
+  })()
+  return lote
 }

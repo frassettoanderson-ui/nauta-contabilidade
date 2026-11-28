@@ -6,6 +6,7 @@ import { calcStatusFinanceiro, vencimentoAjustado } from './financeiro-calc'
 import { referenciaDe } from './referencia'
 import { gerarCobrancaAtraso } from './asaas'
 import { MODELOS_COBRANCA, preencherModelo } from './cobranca-modelos'
+import { linkCartao } from './cartao-link'
 
 // ─── Régua de cobrança pelos canais da Nauta ─────────────────────────────────
 // WhatsApp: API pública do Whats Profissional (número do atendimento) — sem custo por msg.
@@ -153,6 +154,8 @@ function montar(tipo: TipoEnvio, c: Ctx) {
     const aviso = [
       `⚠️ *Atenção:* ${um ? 'consta também um honorário *vencido* em aberto' : `constam também *${c.vencidos.length} honorários vencidos* em aberto`}:`,
       ...c.vencidos.map(v => `• Venceu em *${v.venc}* · *${brl(v.valor)}*`),
+      `• Vence em *${c.venc}* · *${brl(c.valor)}* (honorário do mês)`,
+      `*Total em aberto: ${brl(c.vencidos.reduce((t, v) => t + v.valor, 0) + c.valor)}*`,
       '',
       `Seguem abaixo ${um ? 'os dois boletos' : 'todos os boletos'}: o vencido e o do mês.`,
       // 06/11/2026 (usuário): deixar claro que o PIX é só do mês
@@ -280,7 +283,7 @@ async function registrar(c: Ctx, tipo: TipoEnvio, canal: string, destino: string
 }
 
 /** Envia (WhatsApp + e-mail se configurado) e registra. Usado pela régua e pelo botão manual. */
-export async function enviarCobranca(leadId: string, tipo: TipoEnvio, cobrancaId?: string, canais: ('whatsapp' | 'email')[] = ['whatsapp', 'email'], comVencidos = false) {
+export async function enviarCobranca(leadId: string, tipo: TipoEnvio, cobrancaId?: string, canais: ('whatsapp' | 'email')[] = ['whatsapp', 'email'], comVencidos = false, simular = false) {
   const c = await contexto(leadId, cobrancaId, tipo)
   // 06/11/2026 (usuário): lembrete pedido no painel (Enviar link / Lembrar todos) só sai com MENOS de 7 dias para o
   // vencimento; antes disso fica retido, com a observação do motivo (a régua automática segue com o D-3 dela)
@@ -295,8 +298,11 @@ export async function enviarCobranca(leadId: string, tipo: TipoEnvio, cobrancaId
   if (comVencidos) c.vencidos = await boletosVencidos(leadId, c.cobrancaId)
   const out: { canal: string; ok: boolean; erro?: string }[] = []
   const { corpo, assunto, pixAuto } = montar(tipo, c)
+  const cartao = await opcaoCartao(leadId, simular)
+  if (simular) { const p = partesWhats(corpo, c, pixAuto); if (cartao) p.push(cartao); return { leadId, tipo, envios: [], partes: p } }
   if (whatsConfigurado() && canais.includes('whatsapp')) {
     const partes = partesWhats(corpo, c, pixAuto)
+    if (cartao) partes.push(cartao)
     const log = partes.join('\n\n')
     try {
       const dest = await sairWhats(c.whatsapp, partes, c.empresaId, c.empresa, tipo)
@@ -305,7 +311,7 @@ export async function enviarCobranca(leadId: string, tipo: TipoEnvio, cobrancaId
     catch (e) { const erro = (e as Error).message; await registrar(c, tipo, 'whatsapp', c.whatsapp, log, false, erro); out.push({ canal: 'whatsapp', ok: false, erro }) }
   }
   if (emailConfigurado() && c.email && canais.includes('email')) {
-    const corpoMail = corpoEmail(corpo, c, pixAuto)
+    const corpoMail = corpoEmail(cartao ? `${corpo}\n\n${cartao}` : corpo, c, pixAuto)
     try { await enviarEmail(c.email, assunto, corpoMail.html, corpoMail.text); await registrar(c, tipo, 'email', c.email, corpoMail.text, true); out.push({ canal: 'email', ok: true }) }
     catch (e) { const erro = (e as Error).message; await registrar(c, tipo, 'email', c.email, corpoMail.text, false, erro); out.push({ canal: 'email', ok: false, erro }) }
   }
@@ -418,7 +424,7 @@ export async function rodarRegua(opts: { hoje?: Date; intervaloMs?: [number, num
       if (opts.dryRun) { enviados.push({ ...base, ok: true }); continue }
       await pausa()
       try {
-        const res = await enviarCobranca(row.lead_id, e.tipo as TipoEnvio, row.cobranca_id)
+        const res = await enviarCobranca(row.lead_id, e.tipo as TipoEnvio, row.cobranca_id, undefined, true) // com todos os débitos
         const w = res.envios.find(x => x.canal === 'whatsapp') ?? res.envios[0]
         enviados.push({ ...base, ok: !!w?.ok, erro: w?.erro ?? (res.envios.length ? undefined : 'sem WhatsApp/e-mail') })
       } catch (err) { enviados.push({ ...base, ok: false, erro: (err as Error).message }) }
@@ -522,13 +528,13 @@ export async function cobradosHoje(empresaId: string): Promise<string[]> {
   return r.rows.map(x => String(x.lead_id))
 }
 
-export async function enviarCobrancaManual(leadId: string, modeloId: number, opts: { cobrancaId?: string; tipo?: string } = {}) {
+export async function enviarCobrancaManual(leadId: string, modeloId: number, opts: { cobrancaId?: string; tipo?: string; simular?: boolean } = {}) {
   const modelo = MODELOS_COBRANCA.find(m => m.id === modeloId)
   if (!modelo) throw new Error('Modelo de mensagem inválido')
   const ja = await pool.query(
     `SELECT 1 FROM cobranca_envios WHERE lead_id = $1 AND tipo LIKE 'cobranca\\_%' AND ok = true AND criado_em::date = current_date LIMIT 1`, [leadId]
   )
-  if (ja.rows[0]) throw new Error('Este cliente já foi cobrado hoje')
+  if (ja.rows[0] && !opts.simular) throw new Error('Este cliente já foi cobrado hoje')
   const l = (await pool.query(
     `SELECT l.nome, l.whatsapp, l.email, l.valor_honorario, l.empresa_id, to_char(l.honorario_vencimento,'YYYY-MM-DD') AS v1,
             l.fin_resp_nome, l.fin_resp_email, l.fin_resp_whatsapp, c.emp_nome, c.cli_nome_completo, c.emp_telefone, c.emp_email
@@ -542,10 +548,29 @@ export async function enviarCobrancaManual(leadId: string, modeloId: number, opt
   const meses = Math.max(1, st?.mesesAtraso ?? 1)
   const pv = st?.proximoVencimento
   const venc = pv ? `${String(pv.getDate()).padStart(2, '0')}/${String(pv.getMonth() + 1).padStart(2, '0')}/${pv.getFullYear()}` : '—'
-  const texto = preencherModelo(modelo.texto, {
+  // 28/11/2026 (usuário: "os lembretes sempre citem todos os débitos"): lista cada honorário em aberto (vencimento original) e o total
+  const debitos = (await pool.query(
+    `SELECT to_char(v,'DD/MM/YYYY') AS v, (v < current_date) AS vencido, valor FROM (
+       SELECT (${VENC_ORIG}) AS v, fc.valor FROM financeiro_cobrancas fc JOIN leads l ON l.id = fc.lead_id
+        WHERE fc.lead_id = $1 AND fc.tipo = 'honorario' AND fc.status IN ('PENDING','OVERDUE')) x
+      WHERE v <= current_date + 5 ORDER BY v`, [leadId]
+  )).rows as { v: string; vencido: boolean; valor: string }[]
+  const vencidosDeb = debitos.filter(x => x.vencido)
+  let texto = preencherModelo(modelo.texto, {
     nome: primeiroNome(l.fin_resp_nome || l.cli_nome_completo || l.nome), empresa: l.emp_nome || l.nome,
-    valor: brl(Number(l.valor_honorario || 0) * meses), venc, meses,
+    valor: vencidosDeb.length ? brl(vencidosDeb.reduce((t, x) => t + Number(x.valor || 0), 0)) : brl(Number(l.valor_honorario || 0) * meses),
+    venc: vencidosDeb[0]?.v ?? venc, meses,
   })
+  if (debitos.length) {
+    const bloco = ['📋 *Débitos em aberto:*',
+      ...debitos.map(x => `• ${x.vencido ? 'Venceu' : 'Vence'} em *${x.v}* · *${brl(Number(x.valor || 0))}*`),
+      `*Total: ${brl(debitos.reduce((t, x) => t + Number(x.valor || 0), 0))}*`].join('\n')
+    const ps = texto.split('\n\n')
+    ps.splice(Math.max(1, ps.length - 1), 0, bloco) // antes da pergunta final
+    texto = ps.join('\n\n')
+  }
+  const cartao = await opcaoCartao(leadId, !!opts.simular)
+  if (opts.simular) return { leadId, modelo: modelo.id, envios: [] as { canal: string; ok: boolean; erro?: string }[], partes: cartao ? [texto, cartao] : [texto] }
   const whatsapp = soDigitos(l.fin_resp_whatsapp || l.whatsapp || l.emp_telefone)
   const email = l.fin_resp_email || l.emp_email || l.email || ''
   const tipo = opts.tipo ?? `cobranca_${modelo.id}` // régua: cobranca_N_dK (etapa do cronograma)
@@ -555,11 +580,11 @@ export async function enviarCobrancaManual(leadId: string, modeloId: number, opt
   )
   const out: { canal: string; ok: boolean; erro?: string }[] = []
   if (whatsConfigurado() && whatsapp) {
-    try { const dest = await sairWhats(whatsapp, [texto], l.empresa_id, l.emp_nome || l.nome, tipo); await reg('whatsapp', dest, true); out.push({ canal: 'whatsapp', ok: true }) }
+    try { const dest = await sairWhats(whatsapp, cartao ? [texto, cartao] : [texto], l.empresa_id, l.emp_nome || l.nome, tipo); await reg('whatsapp', dest, true); out.push({ canal: 'whatsapp', ok: true }) }
     catch (e) { const erro = (e as Error).message; await reg('whatsapp', whatsapp, false, erro); out.push({ canal: 'whatsapp', ok: false, erro }) }
   }
   if (emailConfigurado() && email) {
-    const limpo = texto.replace(/\*/g, '')
+    const limpo = (cartao ? `${texto}\n\n${cartao}` : texto).replace(/\*/g, '')
     const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#1e293b;line-height:1.55;white-space:pre-line">${escHtml(limpo)}</div>`
     try { await enviarEmail(email, `Honorário em aberto — ${l.emp_nome || l.nome}`, html, limpo); await reg('email', email, true); out.push({ canal: 'email', ok: true }) }
     catch (e) { const erro = (e as Error).message; await reg('email', email, false, erro); out.push({ canal: 'email', ok: false, erro }) }
@@ -795,4 +820,24 @@ export function iniciarLoteCartao(leadIds: string[], ativar: boolean, enviarLink
     lote.fim = new Date().toISOString()
   })()
   return lote
+}
+
+
+// 28/11/2026 (usuário): a partir de 01/12/2026 toda cobrança leva a opção de pagamento recorrente no cartão
+// (não vai para quem já está no cartão, no Pix Automático ou é da Nauta).
+const CARTAO_DESDE = '2026-12-01'
+async function opcaoCartao(leadId: string, ignorarData = false): Promise<string> {
+  if (!ignorarData && new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }) < CARTAO_DESDE) return ''
+  const r = (await pool.query(
+    `SELECT COALESCE(l.pix_automatico_ativo, false) AS pa, COALESCE(l.contabilidade, 'atuan') AS contab, l.asaas_subscription_id AS sub,
+            (SELECT billing_type FROM financeiro_cobrancas WHERE lead_id = l.id AND tipo = 'honorario' ORDER BY vencimento DESC LIMIT 1) AS bt
+       FROM leads l WHERE l.id = $1`, [leadId])).rows[0]
+  if (!r || r.pa || r.contab === 'nauta' || !r.sub || r.bt === 'CREDIT_CARD') return ''
+  return `💳 *Quer pagar no cartão de crédito recorrente?* Você cadastra o cartão uma vez e as próximas mensalidades são cobradas automaticamente, sem boleto. Para ativar: ${linkCartao(leadId)}`
+}
+
+// Aviso interno ao Erviton (ex.: cliente ativou o cartão pelo link)
+export async function avisarEquipe(texto: string) {
+  if (!whatsConfigurado()) return
+  await sairWhats(RELATORIO_FONE, [texto], null, 'Aviso financeiro (Erviton)', 'aviso')
 }

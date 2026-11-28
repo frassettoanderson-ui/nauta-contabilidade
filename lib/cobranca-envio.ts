@@ -853,7 +853,18 @@ async function opcaoCartao(leadId: string, ignorarData = false): Promise<string>
             (SELECT billing_type FROM financeiro_cobrancas WHERE lead_id = l.id AND tipo = 'honorario' ORDER BY vencimento DESC LIMIT 1) AS bt
        FROM leads l WHERE l.id = $1`, [leadId])).rows[0]
   if (!r || r.pa || r.contab === 'nauta' || !r.sub || r.bt === 'CREDIT_CARD') return ''
-  return `💳 *Quer pagar no cartão de crédito recorrente?* Você cadastra o cartão uma vez e as próximas mensalidades são cobradas automaticamente, sem boleto. Para ativar: ${linkCartao(leadId)}`
+  return [
+    '💳 *Novidade: pagamento automático no cartão de crédito*',
+    'Sem boleto e sem PIX: a mensalidade é cobrada sozinha, todo mês.',
+    '',
+    '*Como ativar (2 minutos):*',
+    '1️⃣ Toque no link abaixo',
+    '2️⃣ Toque em *Ativar pagamento automático*',
+    '3️⃣ Preencha os dados do cartão e confirme',
+    '✅ Pronto! As próximas mensalidades são cobradas automaticamente no cartão.',
+    '',
+    `👉 ${linkCartao(leadId)}`,
+  ].join('\n')
 }
 
 // Aviso interno ao Erviton (ex.: cliente ativou o cartão pelo link)

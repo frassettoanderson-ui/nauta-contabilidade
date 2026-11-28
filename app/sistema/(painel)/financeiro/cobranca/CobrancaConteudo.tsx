@@ -858,8 +858,8 @@ function CobrancaModal({ row, onClose, onChanged }: { row: Row; onClose: () => v
 function rotuloEnvio(tipo: string) {
   if (tipo === 'disponivel') return 'disponível'
   if (tipo === 'prometido') return 'prazo prometido'
-  const m = /^cobranca_(\d)$/.exec(tipo)
-  return m ? `cobrança nível ${m[1]}` : tipo
+  const m = /^cobranca_(\d)(?:_d(\d+))?$/.exec(tipo) // régua: cobranca_N_dK
+  return m ? `cobrança nível ${m[1]}${m[2] ? ` (régua ${m[2]} dias)` : ''}` : tipo
 }
 
 // Popup "Cobrar": escolhe 1 dos 5 modelos (leve → notificação final) e envia sem link de pagamento.

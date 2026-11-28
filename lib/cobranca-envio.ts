@@ -316,43 +316,132 @@ export async function enviarCobranca(leadId: string, tipo: TipoEnvio, cobrancaId
 // ── Régua automática (rodar 1x por dia, seg–sáb, em horário comercial) ───────
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
-export async function rodarRegua(opts: { hoje?: Date; intervaloMs?: [number, number]; dryRun?: boolean } = {}) {
+// 28/11/2026 (usuário): CRONOGRAMA DE COBRANÇA
+//   D-5 boleto (PIX + boleto) · D0 lembrete p/ quem não pagou · D+2 lembrete gentil · D+5 acompanhamento
+//   D+10 cobrança firme · D+30 cobrança firme · D+60 notificação final
+// Atraso conta do VENCIMENTO ORIGINAL (mês da competência + dia do honorário), não do link de atraso reemitido.
+// Domingo não envia: na segunda saem também as etapas que caíram no domingo. Máx. 1 mensagem de atraso por cliente por dia
+// (vale a etapa mais pesada). D-5/D0 não vão para quem paga no cartão recorrente ou no Pix Automático (débito automático).
+// Relatório das etapas a partir de D+5 vai para o Erviton no WhatsApp ao fim da rotina.
+export const CRONOGRAMA: { dias: number; rotulo: string; tipo?: TipoEnvio; modelo?: number }[] = [
+  { dias: -5, rotulo: 'Boleto (5 dias antes)', tipo: 'disponivel' },
+  { dias: 0, rotulo: 'Lembrete no vencimento', tipo: 'vencimento' },
+  { dias: 2, rotulo: 'Lembrete gentil (2 dias)', modelo: 1 },
+  { dias: 5, rotulo: 'Acompanhamento (5 dias)', modelo: 2 },
+  { dias: 10, rotulo: 'Cobrança firme (10 dias)', modelo: 3 },
+  { dias: 30, rotulo: 'Cobrança firme (30 dias)', modelo: 3 },
+  { dias: 60, rotulo: 'Notificação final (60 dias)', modelo: 5 },
+]
+const RELATORIO_FONE = process.env.REGUA_RELATORIO_FONE || '5548998666438' // Erviton
+const tipoEtapa = (e: { dias: number; modelo?: number; tipo?: TipoEnvio }) => e.tipo ?? `cobranca_${e.modelo}_d${e.dias}`
+
+// vencimento original da cobrança (o link de atraso troca o vencimento do boleto)
+const VENC_ORIG = `CASE WHEN l.honorario_vencimento IS NULL THEN fc.vencimento ELSE LEAST(fc.vencimento,
+    (date_trunc('month', fc.competencia)::date + (LEAST(extract(day FROM l.honorario_vencimento)::int,
+      extract(day FROM (date_trunc('month', fc.competencia) + interval '1 month - 1 day'))::int) - 1))) END`
+
+type EnvioRegua = { leadId: string; empresa: string; tipo: string; etapa: string; dias: number; venc: string; valor: number; ok: boolean; erro?: string }
+
+export async function rodarRegua(opts: { hoje?: Date; intervaloMs?: [number, number]; dryRun?: boolean; semRelatorio?: boolean } = {}) {
   const hoje = opts.hoje ?? new Date()
   const dow = hoje.getDay(), hora = hoje.getHours()
   if (!opts.dryRun && (dow === 0 || hora < 8 || hora >= 18)) return { pulado: 'fora do horário comercial', enviados: [] }
   const d = (n: number) => { const x = new Date(hoje); x.setDate(x.getDate() + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}` }
-  const alvos: { tipo: TipoEnvio; data: string }[] = [
-    { tipo: 'lembrete', data: d(3) }, { tipo: 'vencimento', data: d(0) }, { tipo: 'atraso', data: d(-3) },
-  ]
-  const enviados: { leadId: string; empresa: string; tipo: TipoEnvio; ok: boolean; erro?: string }[] = []
-  // Prazos prometidos que chegaram hoje (ou caíram no domingo): link reajustado "conforme combinado"
+  // datas-alvo de cada etapa: hoje; na segunda, também a de ontem (domingo)
+  const datas = (dias: number) => dow === 1 ? [d(-dias), d(-dias - 1)] : [d(-dias)]
+  const enviados: EnvioRegua[] = []
   const prometidos = opts.dryRun ? [] : await processarPrazosPrometidos().catch(e => [{ leadId: '', empresa: '', ok: false, erro: (e as Error).message }])
-  for (const a of alvos) {
+  const [min, max] = opts.intervaloMs ?? [60000, 90000]
+  let primeiro = true
+  const pausa = async () => { if (!primeiro && !opts.dryRun) await sleep(min + Math.random() * (max - min)); primeiro = false }
+
+  const atrasoHoje = new Set<string>()
+  // ── D+2 em diante: modelos de cobrança (sem link), por cliente — a etapa mais pesada do dia ──
+  for (const e of CRONOGRAMA.filter(x => x.modelo).sort((a, b) => b.dias - a.dias)) {
+    const tipo = tipoEtapa(e)
     const r = await pool.query(
-      `SELECT fc.id AS cobranca_id, fc.lead_id, COALESCE(c.emp_nome, l.nome) AS empresa
+      `SELECT * FROM (
+         SELECT DISTINCT ON (fc.lead_id) fc.id AS cobranca_id, fc.lead_id, COALESCE(c.emp_nome, l.nome) AS empresa, fc.valor,
+                (${VENC_ORIG}) AS venc_orig
+           FROM financeiro_cobrancas fc
+           JOIN leads l ON l.id = fc.lead_id
+           LEFT JOIN clientes c ON c.lead_id = l.id
+          WHERE fc.status IN ('PENDING','OVERDUE') AND fc.tipo = 'honorario'
+            AND (${VENC_ORIG}) = ANY($1::date[])
+            AND COALESCE(l.contabilidade, 'atuan') <> 'nauta'
+            AND COALESCE(c.situacao, 'ativo') <> 'inativo'
+            AND NOT EXISTS (SELECT 1 FROM cobranca_envios ce WHERE ce.cobranca_id = fc.id AND ce.ok = true AND ce.tipo = $2)
+          ORDER BY fc.lead_id, fc.vencimento) x
+        ORDER BY empresa`, [datas(e.dias), tipo]
+    )
+    for (const row of r.rows) {
+      const lead = String(row.lead_id)
+      const vo = row.venc_orig instanceof Date ? row.venc_orig.toLocaleDateString('pt-BR') : dataBR(String(row.venc_orig).slice(0, 10))
+      const base = { leadId: lead, empresa: row.empresa, tipo, etapa: e.rotulo, dias: e.dias, venc: vo, valor: Number(row.valor || 0) }
+      if (atrasoHoje.has(lead)) { enviados.push({ ...base, ok: false, erro: 'pulado: já recebeu etapa mais pesada hoje' }); continue }
+      atrasoHoje.add(lead)
+      if (opts.dryRun) { enviados.push({ ...base, ok: true }); continue }
+      await pausa()
+      try {
+        const res = await enviarCobrancaManual(lead, e.modelo as number, { cobrancaId: row.cobranca_id, tipo })
+        const w = res.envios.find(x => x.canal === 'whatsapp') ?? res.envios[0]
+        enviados.push({ ...base, ok: !!w?.ok, erro: w?.erro })
+      } catch (err) { enviados.push({ ...base, ok: false, erro: (err as Error).message }) }
+    }
+  }
+
+  // ── D-5 e D0: boleto/lembrete com PIX e boleto, por cobrança ──
+  for (const e of CRONOGRAMA.filter(x => x.tipo)) {
+    const r = await pool.query(
+      `SELECT fc.id AS cobranca_id, fc.lead_id, COALESCE(c.emp_nome, l.nome) AS empresa, to_char(fc.vencimento,'DD/MM/YYYY') AS venc, fc.valor
          FROM financeiro_cobrancas fc
          JOIN leads l ON l.id = fc.lead_id
          LEFT JOIN clientes c ON c.lead_id = l.id
-        WHERE fc.status IN ('PENDING','OVERDUE') AND fc.tipo = 'honorario' AND fc.vencimento = $1::date
+        WHERE fc.status = 'PENDING' AND fc.tipo = 'honorario' AND fc.vencimento = ANY($1::date[])
+          AND to_char(fc.competencia, 'YYYY-MM') = to_char(fc.vencimento, 'YYYY-MM') -- link de atraso não entra
+          AND COALESCE(fc.billing_type, '') <> 'CREDIT_CARD'
           AND COALESCE(l.pix_automatico_ativo, false) = false
           AND COALESCE(l.contabilidade, 'atuan') <> 'nauta'
           AND COALESCE(c.situacao, 'ativo') <> 'inativo'
-          AND NOT EXISTS (SELECT 1 FROM cobranca_envios e WHERE e.cobranca_id = fc.id AND e.ok = true
-                            AND (e.tipo = $2 OR ($2 = 'lembrete' AND e.tipo = 'disponivel')))
-        ORDER BY empresa`, [a.data, a.tipo]
+          AND NOT EXISTS (SELECT 1 FROM cobranca_envios ce WHERE ce.cobranca_id = fc.id AND ce.ok = true
+                            AND (ce.tipo = $2 OR ($2 = 'disponivel' AND ce.tipo = 'lembrete')))
+        ORDER BY empresa`, [datas(e.dias), e.tipo]
     )
     for (const row of r.rows) {
-      if (opts.dryRun) { enviados.push({ leadId: row.lead_id, empresa: row.empresa, tipo: a.tipo, ok: true }); continue }
+      const base = { leadId: row.lead_id, empresa: row.empresa, tipo: e.tipo as string, etapa: e.rotulo, dias: e.dias, venc: row.venc, valor: Number(row.valor || 0) }
+      // quem recebeu mensagem de atraso hoje não recebe também o lembrete do vencimento (o boleto D-5 vai sempre)
+      if (e.tipo === 'vencimento' && atrasoHoje.has(String(row.lead_id))) { enviados.push({ ...base, ok: false, erro: 'pulado: já recebeu cobrança de atraso hoje' }); continue }
+      if (opts.dryRun) { enviados.push({ ...base, ok: true }); continue }
+      await pausa()
       try {
-        const res = await enviarCobranca(row.lead_id, a.tipo, row.cobranca_id)
+        const res = await enviarCobranca(row.lead_id, e.tipo as TipoEnvio, row.cobranca_id)
         const w = res.envios.find(x => x.canal === 'whatsapp') ?? res.envios[0]
-        enviados.push({ leadId: row.lead_id, empresa: row.empresa, tipo: a.tipo, ok: !!w?.ok, erro: w?.erro })
-      } catch (e) { enviados.push({ leadId: row.lead_id, empresa: row.empresa, tipo: a.tipo, ok: false, erro: (e as Error).message }) }
-      const [min, max] = opts.intervaloMs ?? [60000, 90000]
-      await sleep(min + Math.random() * (max - min))
+        enviados.push({ ...base, ok: !!w?.ok, erro: w?.erro ?? (res.envios.length ? undefined : 'sem WhatsApp/e-mail') })
+      } catch (err) { enviados.push({ ...base, ok: false, erro: (err as Error).message }) }
     }
   }
-  return { data: d(0), enviados, prometidos }
+
+  let relatorio: { ok: boolean; erro?: string } | null = null
+  if (!opts.dryRun && !opts.semRelatorio) relatorio = await relatorioRegua(d(0), enviados).catch(e => ({ ok: false, erro: (e as Error).message }))
+  return { data: d(0), enviados, prometidos, relatorio }
+}
+
+// Relatório para o Erviton: etapas a partir de D+5 (acompanhamento, firme, notificação final)
+async function relatorioRegua(dia: string, enviados: EnvioRegua[]) {
+  const itens = enviados.filter(x => x.dias >= 5)
+  if (!itens.length || !whatsConfigurado()) return null
+  const linhas = [`📊 *Régua de cobrança — ${dataBR(dia)}*`, `Etapas a partir de 5 dias de atraso`, '']
+  for (const e of CRONOGRAMA.filter(x => x.dias >= 5).sort((a, b) => a.dias - b.dias)) {
+    const g = itens.filter(x => x.dias === e.dias)
+    if (!g.length) continue
+    linhas.push(`*${e.rotulo}* — ${g.filter(x => x.ok).length} enviada(s)`)
+    for (const x of g) linhas.push(`${x.ok ? '✅' : x.erro?.startsWith('pulado') ? '⏭️' : '❌'} ${x.empresa} · venc. ${x.venc} · ${brl(x.valor)}${x.ok ? '' : ` — ${x.erro || 'falhou'}`}`)
+    linhas.push('')
+  }
+  const total = itens.filter(x => x.ok).reduce((t, x) => t + x.valor, 0)
+  linhas.push(`Total cobrado nessas etapas: *${brl(total)}*`)
+  await sairWhats(RELATORIO_FONE, [linhas.join('\n').trim()], null, 'Relatório da régua (Erviton)', 'relatorio')
+  return { ok: true }
 }
 
 // ── Disparo "fatura disponível" ──────────────────────────────────────────────
@@ -429,7 +518,7 @@ export async function cobradosHoje(empresaId: string): Promise<string[]> {
   return r.rows.map(x => String(x.lead_id))
 }
 
-export async function enviarCobrancaManual(leadId: string, modeloId: number) {
+export async function enviarCobrancaManual(leadId: string, modeloId: number, opts: { cobrancaId?: string; tipo?: string } = {}) {
   const modelo = MODELOS_COBRANCA.find(m => m.id === modeloId)
   if (!modelo) throw new Error('Modelo de mensagem inválido')
   const ja = await pool.query(
@@ -455,10 +544,10 @@ export async function enviarCobrancaManual(leadId: string, modeloId: number) {
   })
   const whatsapp = soDigitos(l.fin_resp_whatsapp || l.whatsapp || l.emp_telefone)
   const email = l.fin_resp_email || l.emp_email || l.email || ''
-  const tipo = `cobranca_${modelo.id}`
+  const tipo = opts.tipo ?? `cobranca_${modelo.id}` // régua: cobranca_N_dK (etapa do cronograma)
   const reg = (canal: string, destino: string, ok: boolean, erro?: string) => pool.query(
-    `INSERT INTO cobranca_envios (empresa_id, lead_id, cobranca_id, tipo, canal, destino, mensagem, ok, erro) VALUES ($1,$2,NULL,$3,$4,$5,$6,$7,$8)`,
-    [l.empresa_id, leadId, tipo, canal, destino, texto, ok, erro ?? null]
+    `INSERT INTO cobranca_envios (empresa_id, lead_id, cobranca_id, tipo, canal, destino, mensagem, ok, erro) VALUES ($1,$2,$9,$3,$4,$5,$6,$7,$8)`,
+    [l.empresa_id, leadId, tipo, canal, destino, texto, ok, erro ?? null, opts.cobrancaId ?? null]
   )
   const out: { canal: string; ok: boolean; erro?: string }[] = []
   if (whatsConfigurado() && whatsapp) {

@@ -3,9 +3,10 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { empresaAtivaId } from '@/lib/tenant'
 import pool from '@/lib/db'
-import { enviarCobranca, listEnvios, resumoEnvios, whatsConfigurado, emailConfigurado, cobradosHoje, enviarCobrancaManual, cobrarTodos, statusCobrancaEmMassa, lembradosHoje, enviarLembrete, lembrarTodos, lembradosSoEmailHoje, ultimosLembretes, type TipoEnvio } from '@/lib/cobranca-envio'
+import { enviarCobranca, listEnvios, resumoEnvios, whatsConfigurado, emailConfigurado, cobradosHoje, enviarCobrancaManual, cobrarTodos, statusCobrancaEmMassa, lembradosHoje, enviarLembrete, lembrarTodos, lembradosSoEmailHoje, ultimosLembretes, enviarLinkCartao, type TipoEnvio } from '@/lib/cobranca-envio'
 import { listFinanceiro } from '@/lib/leads'
 import { getOrCreatePixAuto, cancelarPixAuto, getPixAuto } from '@/lib/pix-automatico'
+import { getCartaoRecorrente, setCartaoRecorrente } from '@/lib/asaas'
 
 export const dynamic = 'force-dynamic'
 
@@ -23,6 +24,9 @@ export async function GET(req: NextRequest) {
   const g = await guard(); if ('err' in g) return g.err
   const leadId = req.nextUrl.searchParams.get('leadId')
   if (leadId && req.nextUrl.searchParams.get('pixAuto') === '1') return NextResponse.json(await getPixAuto(leadId))
+  if (leadId && req.nextUrl.searchParams.get('cartao') === '1') {
+    try { return NextResponse.json(await getCartaoRecorrente(leadId)) } catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 400 }) }
+  }
   if (leadId) return NextResponse.json(await listEnvios(leadId))
   const pa = await pool.query(
     `SELECT DISTINCT ON (lead_id) lead_id, status FROM financeiro_pix_automatico
@@ -73,6 +77,12 @@ export async function POST(req: NextRequest) {
   if (!leadId) return NextResponse.json({ error: 'leadId obrigatório' }, { status: 400 })
   try {
     if (body.cancelarPixAuto) return NextResponse.json(await cancelarPixAuto(leadId))
+    // 28/11/2026: POST { leadId, cartaoRecorrente: true|false, enviarLink? } → assinatura no cartão (e manda o link ao cliente) ou volta p/ boleto/PIX
+    if (typeof body.cartaoRecorrente === 'boolean') {
+      const r = await setCartaoRecorrente(leadId, body.cartaoRecorrente)
+      const envio = body.cartaoRecorrente && body.enviarLink && r.link ? await enviarLinkCartao(leadId, r.link, r.vencimento, r.valor) : null
+      return NextResponse.json({ ...r, envio })
+    }
     if (body.pixAuto) return NextResponse.json(await getOrCreatePixAuto(leadId))
     // POST { leadId, modeloCobranca } → cobrança manual (1 dos 5 modelos, sem link; 1 por dia)
     // POST { leadId, lembrete: true, cobrancaId } → lembrete do boleto do mês (1 por dia)

@@ -637,3 +637,25 @@ export async function processarPrazosPrometidos() {
   }
   return out
 }
+
+
+// 28/11/2026: link para o cliente cadastrar o cartão de crédito recorrente (WhatsApp + e-mail). Só sai quando alguém clica no botão.
+export async function enviarLinkCartao(leadId: string, link: string, vencimento: string | null, valor: number | null) {
+  const c = await contexto(leadId)
+  const valorTxt = valor ? valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : ''
+  const corpo = `${saudacao()} ${c.nome}! 😊\n\nAtivamos para a *${c.empresa}* o pagamento do honorário no *cartão de crédito recorrente*.\n\n` +
+    `É só acessar o link abaixo e pagar a próxima mensalidade${vencimento ? ` (vence ${dataBR(vencimento)}${valorTxt ? ', ' + valorTxt : ''})` : ''} com o cartão. ` +
+    `O cartão fica salvo e as próximas mensalidades são cobradas nele automaticamente, sem precisar de boleto ou PIX.\n\n` +
+    `💳 ${link}\n\nQualquer dúvida, estamos à disposição!`
+  const out: { canal: string; ok: boolean; erro?: string }[] = []
+  if (whatsConfigurado()) {
+    try { const dest = await sairWhats(c.whatsapp, [corpo], c.empresaId, c.empresa, 'cartao'); await registrar(c, 'lembrete', 'whatsapp', dest, corpo, true); out.push({ canal: 'whatsapp', ok: true }) }
+    catch (e) { const erro = (e as Error).message; await registrar(c, 'lembrete', 'whatsapp', c.whatsapp, corpo, false, erro); out.push({ canal: 'whatsapp', ok: false, erro }) }
+  }
+  if (emailConfigurado() && c.email) {
+    const html = corpo.replace(/\*([^*]+)\*/g, '<b>$1</b>').replace(/\n/g, '<br>')
+    try { await enviarEmail(c.email, `Cartão de crédito recorrente — ${c.empresa}`, html, corpo.replace(/\*/g, '')); await registrar(c, 'lembrete', 'email', c.email, corpo, true); out.push({ canal: 'email', ok: true }) }
+    catch (e) { const erro = (e as Error).message; await registrar(c, 'lembrete', 'email', c.email, corpo, false, erro); out.push({ canal: 'email', ok: false, erro }) }
+  }
+  return { envios: out }
+}

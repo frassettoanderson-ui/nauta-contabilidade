@@ -649,6 +649,10 @@ export function lembrarTodosBoletos(): Promise<{ iniciado: boolean; total: numbe
 export function gerarPixAutomatico(leadId: string): Promise<PixAutoRow> { return postEnvios({ leadId, pixAuto: true }).then(r => json(r)) }
 export function getPixAutomatico(leadId: string): Promise<PixAutoRow | null> { return fetch(`/api/financeiro/envios?leadId=${encodeURIComponent(leadId)}&pixAuto=1`).then(r => json(r)) }
 export function cancelarPixAutomatico(leadId: string): Promise<{ ok: boolean }> { return postEnvios({ leadId, cancelarPixAuto: true }).then(r => json(r)) }
+// 28/11/2026: cartão de crédito recorrente (assinatura Asaas em CREDIT_CARD)
+export interface CartaoRecorrenteRow { ativo: boolean; assinatura: string | null; link: string | null; vencimento: string | null; valor: number | null; envio?: { envios: { canal: string; ok: boolean; erro?: string }[] } | null }
+export function getCartaoRecorrente(leadId: string): Promise<CartaoRecorrenteRow> { return fetch(`/api/financeiro/envios?leadId=${encodeURIComponent(leadId)}&cartao=1`).then(r => json(r)) }
+export function setCartaoRecorrente(leadId: string, ativar: boolean, enviarLink = false): Promise<CartaoRecorrenteRow> { return postEnvios({ leadId, cartaoRecorrente: ativar, enviarLink }).then(r => json(r)) }
 
 // ─── CONTAS A PAGAR ──────────────────────────────────────────────────────────
 export interface ContaPagarRow {

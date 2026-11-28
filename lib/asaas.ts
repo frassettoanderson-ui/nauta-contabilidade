@@ -673,3 +673,34 @@ export async function excluirServicoAvulso(leadId: string, id: string) {
   emitCrmChange()
   return { ok: true }
 }
+
+
+// ── Cartão de crédito recorrente (28/11/2026, usuário: "habilitar o pagamento recorrente em cartão de crédito") ──
+// A assinatura do cliente passa de UNDEFINED (cliente escolhe boleto/PIX/cartão a cada fatura) para CREDIT_CARD: o cliente paga a
+// próxima fatura pelo link com o cartão, o Asaas guarda o cartão e as mensalidades seguintes são cobradas nele automaticamente.
+export interface CartaoRecorrente { ativo: boolean; assinatura: string | null; link: string | null; vencimento: string | null; valor: number | null }
+
+async function assinaturaDoLead(leadId: string): Promise<string | null> {
+  return (await pool.query(`SELECT asaas_subscription_id FROM leads WHERE id = $1`, [leadId])).rows[0]?.asaas_subscription_id ?? null
+}
+
+async function proximaFatura(sub: string) {
+  const ps = await api<{ data: AsaasPayment[] }>(`/subscriptions/${sub}/payments?status=PENDING&limit=20`)
+  return (ps.data || []).filter(p => !p.deleted).sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0] ?? null
+}
+
+export async function getCartaoRecorrente(leadId: string): Promise<CartaoRecorrente> {
+  const sub = await assinaturaDoLead(leadId)
+  if (!sub) return { ativo: false, assinatura: null, link: null, vencimento: null, valor: null }
+  const s = await api<{ billingType: string; status: string }>(`/subscriptions/${sub}`)
+  const p = s.billingType === 'CREDIT_CARD' ? await proximaFatura(sub) : null
+  return { ativo: s.billingType === 'CREDIT_CARD', assinatura: sub, link: p?.invoiceUrl ?? null, vencimento: p?.dueDate ?? null, valor: p ? Number(p.value) : null }
+}
+
+export async function setCartaoRecorrente(leadId: string, ativar: boolean): Promise<CartaoRecorrente> {
+  const sub = await assinaturaDoLead(leadId)
+  if (!sub) throw new Error('Cliente sem assinatura no Asaas. Clique em sincronizar o cliente primeiro.')
+  await api(`/subscriptions/${sub}`, { method: 'PUT', body: JSON.stringify({ billingType: ativar ? 'CREDIT_CARD' : 'UNDEFINED', updatePendingPayments: true }) })
+  try { await sincronizarLead(leadId) } catch { /* só atualiza a tabela local; não impede */ }
+  return getCartaoRecorrente(leadId)
+}

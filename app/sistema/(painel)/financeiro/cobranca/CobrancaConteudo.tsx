@@ -3,10 +3,10 @@
 import { useEffect, useState, useCallback } from 'react'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
-import { Loader2, Search, DollarSign, MessageCircle, X, Plus, Trash2, Phone, Mail, Smartphone, CalendarClock, ChevronUp, ChevronDown, ChevronsUpDown, ExternalLink, RefreshCw, Send, Copy, Zap, AlertTriangle, Check, Link2 } from 'lucide-react'
+import { Loader2, Search, DollarSign, MessageCircle, X, Plus, Trash2, Phone, Mail, Smartphone, CalendarClock, ChevronUp, ChevronDown, ChevronsUpDown, ExternalLink, RefreshCw, Send, Copy, Zap, AlertTriangle, Check, Link2, CreditCard } from 'lucide-react'
 import { referenciaDe } from '@/lib/referencia'
 import { MODELOS_COBRANCA, preencherModelo } from '@/lib/cobranca-modelos'
-import { listFinanceiro, listPagamentos, addPagamento, deletePagamento, listEventos, addEvento, asaasResumo, asaasSincronizar, asaasEnviarLink, cobrarComModelo, cobrarTodosComModelo, lembrarBoleto, lembrarTodosBoletos, enviosResumo, enviarCobrancaAgora, listEnviosCobranca, gerarPixAutomatico, getPixAutomatico, cancelarPixAutomatico, type PagamentoRow, type EventoRow, type AsaasResumo, type AsaasResumoItem, type EnviosResumo, type EnvioRow, type PixAutoRow, type TipoEnvioCobranca } from '@/lib/api'
+import { listFinanceiro, listPagamentos, addPagamento, deletePagamento, listEventos, addEvento, asaasResumo, asaasSincronizar, asaasEnviarLink, cobrarComModelo, cobrarTodosComModelo, lembrarBoleto, lembrarTodosBoletos, enviosResumo, enviarCobrancaAgora, listEnviosCobranca, gerarPixAutomatico, getPixAutomatico, cancelarPixAutomatico, getCartaoRecorrente, setCartaoRecorrente, type CartaoRecorrenteRow, type PagamentoRow, type EventoRow, type AsaasResumo, type AsaasResumoItem, type EnviosResumo, type EnvioRow, type PixAutoRow, type TipoEnvioCobranca } from '@/lib/api'
 
 type Row = Record<string, unknown>
 const s = (v: unknown) => String(v ?? '')
@@ -534,6 +534,8 @@ function CobrancaModal({ row, onClose, onChanged }: { row: Row; onClose: () => v
   const [eventos, setEventos] = useState<EventoRow[]>([])
   const [enviosLead, setEnviosLead] = useState<EnvioRow[]>([])
   const [pixAuto, setPixAuto] = useState<PixAutoRow | null>(null)
+  const [cartao, setCartao] = useState<CartaoRecorrenteRow | null>(null)
+  const [cartaoBusy, setCartaoBusy] = useState(false)
   const [pixBusy, setPixBusy] = useState(false)
   const [envBusy, setEnvBusy] = useState<string | null>(null)
   const [copiado, setCopiado] = useState(false)
@@ -553,6 +555,7 @@ function CobrancaModal({ row, onClose, onChanged }: { row: Row; onClose: () => v
     setLoading(true)
     Promise.all([listPagamentos(leadId), listEventos(leadId), listEnviosCobranca(leadId).catch(() => [] as EnvioRow[]), getPixAutomatico(leadId).catch(() => null)])
       .then(([p, e, env, pa]) => { setPagamentos(p); setEventos(e); setEnviosLead(env); setPixAuto(pa) })
+    getCartaoRecorrente(leadId).then(setCartao).catch(() => setCartao(null))
       .finally(() => setLoading(false))
   }, [leadId])
   useEffect(() => { load() }, [load])
@@ -594,6 +597,23 @@ function CobrancaModal({ row, onClose, onChanged }: { row: Row; onClose: () => v
     try { await cancelarPixAutomatico(leadId); setPixAuto(null); onChanged() }
     catch (e) { alert('Pix Automático: ' + ((e as Error).message || 'erro')) }
     finally { setPixBusy(false) }
+  }
+  async function ativarCartao() {
+    if (!confirm('Ativar o pagamento recorrente no CARTÃO DE CRÉDITO para este cliente?\n\nA assinatura no Asaas passa a ser no cartão e o cliente recebe agora, por WhatsApp e e-mail, o link para pagar a próxima mensalidade e cadastrar o cartão. As seguintes são cobradas no cartão automaticamente.')) return
+    setCartaoBusy(true)
+    try {
+      const r = await setCartaoRecorrente(leadId, true, true); setCartao(r); onChanged()
+      const falha = (r.envio?.envios ?? []).filter(x => !x.ok)
+      alert(!r.link ? 'Cartão ativado, mas não há fatura em aberto para mandar o link agora — ele vai na próxima cobrança.' : falha.length ? 'Cartão ativado, mas falhou o envio:\n' + falha.map(f => `• ${f.canal}: ${f.erro}`).join('\n') : 'Cartão recorrente ativado e link enviado ao cliente. ✅')
+    } catch (e) { alert('Cartão recorrente: ' + ((e as Error).message || 'erro')) }
+    finally { setCartaoBusy(false) }
+  }
+  async function desativarCartao() {
+    if (!confirm('Voltar este cliente para boleto/PIX (sem cartão recorrente)?')) return
+    setCartaoBusy(true)
+    try { setCartao(await setCartaoRecorrente(leadId, false)); onChanged() }
+    catch (e) { alert('Cartão recorrente: ' + ((e as Error).message || 'erro')) }
+    finally { setCartaoBusy(false) }
   }
   function copiarPix() {
     if (!pixAuto?.payload) return
@@ -721,6 +741,30 @@ function CobrancaModal({ row, onClose, onChanged }: { row: Row; onClose: () => v
                     {ev.erro && <p className="text-[11px] text-[#f87171] mt-0.5">{ev.erro}</p>}
                   </div>
                 ))}
+              </div>
+            </div>
+
+            {/* Cartão de crédito recorrente (28/11/2026) */}
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wide text-gray-400 mb-2 flex items-center gap-1.5"><CreditCard size={12} className="text-[#0ea5e9]" /> Cartão de crédito recorrente</p>
+              <div className="rounded-xl p-3 space-y-2" style={{ background: 'var(--sys-surface)', border: '1px solid var(--sys-border)' }}>
+                {cartao?.ativo ? (
+                  <>
+                    <p className="text-xs text-gray-300">Status: <b style={{ color: '#0ea5e9' }}>ATIVO — mensalidades no cartão</b>{cartao.vencimento && <> · próxima {dataBR(cartao.vencimento)}</>}</p>
+                    {cartao.link && <a href={cartao.link} target="_blank" rel="noopener noreferrer" className="block text-[11px] underline text-[#0ea5e9] break-all">{cartao.link}</a>}
+                    <button onClick={desativarCartao} disabled={cartaoBusy} className="w-full h-8 rounded-lg text-[11px] font-semibold disabled:opacity-60" style={{ background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.3)', color: '#f87171' }}>
+                      Voltar para boleto/PIX
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-xs text-gray-500">O cliente paga a próxima mensalidade pelo link com o cartão; o cartão fica salvo e as seguintes são cobradas nele automaticamente.</p>
+                    <button onClick={ativarCartao} disabled={cartaoBusy || !cartao?.assinatura} title={cartao?.assinatura ? '' : 'Cliente sem assinatura no Asaas'}
+                      className="w-full h-9 rounded-lg text-xs font-bold text-white inline-flex items-center justify-center gap-1.5 disabled:opacity-60" style={{ background: 'linear-gradient(135deg, #0ea5e9, #0284c7)' }}>
+                      {cartaoBusy ? <Loader2 size={12} className="animate-spin" /> : <CreditCard size={12} />} Ativar cartão recorrente e enviar link
+                    </button>
+                  </>
+                )}
               </div>
             </div>
 

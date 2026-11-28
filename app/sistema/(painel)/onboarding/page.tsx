@@ -15,6 +15,17 @@ const catLabel = (slug: string | null) =>
   ONBOARDING_CATEGORIAS.find(c => c.slug === slug)?.label ?? '—'
 
 const waLink = (tel: string) => `https://wa.me/55${(tel || '').replace(/\D/g, '')}`
+// 28/11/2026 (usuário): o botão de WhatsApp abre a conversa no PAINEL DA ELLIZA (link ?abrir=NUMERO, tratado no atuan-guard.js do painel).
+// Ctrl+clique (ou botão do meio) continua abrindo o WhatsApp Web.
+const PAINEL_ELLIZA = process.env.NEXT_PUBLIC_ELLIZA_PAINEL_URL || 'https://pc-robonauta:4700/admin'
+const painelLink = (tel: string) => {
+  let d = (tel || '').replace(/\D/g, '')
+  if (d.length === 10 || d.length === 11) d = '55' + d
+  return `${PAINEL_ELLIZA}/atendimento?abrir=${d}`
+}
+const abrirWhats = (e: { ctrlKey: boolean; metaKey: boolean; preventDefault: () => void }, tel: string) => {
+  if (e.ctrlKey || e.metaKey) { e.preventDefault(); window.open(waLink(tel), '_blank', 'noopener') }
+}
 
 export default function OnboardingPage() {
   const { data: session } = useSession()
@@ -312,7 +323,7 @@ ${j.msg || ''}` : (j.error || 'Não consegui atualizar.'))
                             <CheckCircle2 size={12} /> Concluir
                           </button>
                         )}
-                        <a title="WhatsApp" href={waLink(c.whatsapp)} target="_blank" rel="noopener noreferrer"
+                        <a title="Abrir a conversa no painel da Elliza (Ctrl+clique: WhatsApp Web)" href={painelLink(c.whatsapp)} onClick={e => abrirWhats(e, c.whatsapp)} target="_blank" rel="noopener noreferrer"
                           className="w-7 h-7 rounded-lg flex items-center justify-center transition-colors hover:bg-green-500/15" style={{ color: '#25D366' }}>
                           <MessageCircle size={15} />
                         </a>
@@ -381,7 +392,7 @@ ${j.msg || ''}` : (j.error || 'Não consegui atualizar.'))
                         onClick={() => toggleVerTodos(c.id)} color={verTodos.has(c.id) ? 'var(--sys-accent)' : '#9ca3af'}>
                         {verTodos.has(c.id) ? <EyeOff size={14} /> : <Eye size={14} />}
                       </MiniBtn>
-                      <a title="WhatsApp" href={waLink(c.whatsapp)} target="_blank" rel="noopener noreferrer"
+                      <a title="Abrir a conversa no painel da Elliza (Ctrl+clique: WhatsApp Web)" href={painelLink(c.whatsapp)} onClick={e => abrirWhats(e, c.whatsapp)} target="_blank" rel="noopener noreferrer"
                         className="w-7 h-7 rounded-lg flex items-center justify-center transition-colors hover:bg-green-500/15" style={{ color: '#25D366' }}>
                         <MessageCircle size={15} />
                       </a>

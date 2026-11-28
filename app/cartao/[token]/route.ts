@@ -56,11 +56,11 @@ function passo2(d: NonNullable<Awaited<ReturnType<typeof dadosDo>>>, link: strin
   return pagina('Cadastre o cartão', `<span class="tag">Passo 2 de 2</span>
 <h1>Agora é só cadastrar o cartão</h1><p class="emp">${esc(d.empresa)}</p>
 <div class="ok">✅ ${jaEstava ? 'O pagamento automático no cartão já está ativado' : 'Pagamento automático no cartão <b>ativado</b>'}. Falta só informar o cartão.</div>
-<ol><li>Toque no botão abaixo: abre a página de pagamento do Asaas com a mensalidade${venc ? ` de <b>${dataBR(venc)}</b>` : ''}${valor ? ` (<b>${brl(valor)}</b>)` : ''}.</li>
-<li>Preencha os dados do cartão de crédito e confirme.</li>
+<ol><li>Toque no botão abaixo: abre a página de pagamento do Asaas com a mensalidade${venc ? ` de <b>${dataBR(venc)}</b>` : ''}${valor ? ` (<b>${brl(valor)}</b>)` : ''}. Se aparecer o aviso <i>"Cobrança anterior aguardando pagamento"</i>, toque em <b>PAGAR FATURA ATUAL</b>.</li>
+<li>Preencha os dados do cartão e do titular e toque em <b>PAGAR</b> — essa mensalidade é paga na hora.</li>
 <li>Pronto! As próximas mensalidades são cobradas <b>sozinhas</b> nesse cartão${d.dia ? `, todo dia ${d.dia}` : ''}.</li></ol>
 <a class="b" href="${esc(link)}">Cadastrar o cartão agora</a>
-<p class="nota">O cartão só é cobrado na data de vencimento de cada mensalidade. Para voltar ao boleto/PIX, é só nos avisar.</p>`)
+<p class="nota">Depois dessa primeira, cada mensalidade é cobrada no cartão na data de vencimento. Para voltar ao boleto/PIX, é só nos avisar.</p>`)
 }
 
 export async function GET(_req: NextRequest, { params }: { params: { token: string } }) {
@@ -79,7 +79,7 @@ export async function GET(_req: NextRequest, { params }: { params: { token: stri
 ${resumo(d)}
 <h2>Como funciona (leva 2 minutos)</h2>
 <ol><li>Toque em <b>Ativar pagamento automático</b>, aqui embaixo.</li>
-<li>Abre a página de pagamento do Asaas${d.prox ? ` com a mensalidade de <b>${dataBR(d.prox.venc)}</b>` : ''}: preencha os dados do cartão e confirme.</li>
+<li>Abre a página de pagamento do Asaas${d.prox ? ` com a mensalidade de <b>${dataBR(d.prox.venc)}</b>` : ''}: preencha os dados do cartão e toque em <b>PAGAR</b> (essa mensalidade é paga na hora).</li>
 <li>Pronto! Todo mês a mensalidade é cobrada <b>sozinha</b> no mesmo cartão — sem boleto, sem PIX, sem lembrete.</li></ol>
 <form method="post"><button type="submit">Ativar pagamento automático</button></form>
 <p class="nota">Honorários já vencidos não entram no cartão: continuam pelo boleto/PIX que enviamos. Para cancelar o pagamento automático, é só nos avisar.</p>`)

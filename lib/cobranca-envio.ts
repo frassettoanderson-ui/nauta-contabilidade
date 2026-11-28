@@ -860,7 +860,7 @@ async function opcaoCartao(leadId: string, ignorarData = false): Promise<string>
     '*Como ativar (2 minutos):*',
     '1️⃣ Toque no link abaixo',
     '2️⃣ Toque em *Ativar pagamento automático*',
-    '3️⃣ Preencha os dados do cartão e confirme',
+    '3️⃣ Preencha os dados do cartão e toque em *PAGAR* (a mensalidade do mês é paga na hora)',
     '✅ Pronto! As próximas mensalidades são cobradas automaticamente no cartão.',
     '',
     `👉 ${linkCartao(leadId)}`,

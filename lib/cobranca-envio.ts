@@ -347,15 +347,35 @@ const VENC_ORIG = `CASE WHEN l.honorario_vencimento IS NULL THEN fc.vencimento E
     (date_trunc('month', fc.competencia)::date + (LEAST(extract(day FROM l.honorario_vencimento)::int,
       extract(day FROM (date_trunc('month', fc.competencia) + interval '1 month - 1 day'))::int) - 1))) END`
 
+// 28/11/2026 (usuário: "feriados devem ser pulados"): feriados nacionais + Carnaval e Corpus Christi.
+// No dia útil seguinte saem também as etapas dos dias pulados (domingo/feriado).
+const ymdLocal = (x: Date) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`
+function pascoa(y: number) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3)
+  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451)
+  const mes = Math.floor((h + l - 7 * m + 114) / 31), dia = ((h + l - 7 * m + 114) % 31) + 1
+  return new Date(y, mes - 1, dia)
+}
+export function ehFeriado(x: Date) {
+  const y = x.getFullYear(), md = ymdLocal(x).slice(5)
+  if (['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-25'].includes(md)) return true
+  const p = pascoa(y), rel = (n: number) => { const t = new Date(p); t.setDate(t.getDate() + n); return ymdLocal(t) }
+  return [rel(-48), rel(-47), rel(-2), rel(60)].includes(ymdLocal(x)) // Carnaval (seg/ter), Sexta-feira Santa, Corpus Christi
+}
+const diaUtil = (x: Date) => x.getDay() !== 0 && !ehFeriado(x)
+
 type EnvioRegua = { leadId: string; empresa: string; tipo: string; etapa: string; dias: number; venc: string; valor: number; ok: boolean; erro?: string }
 
 export async function rodarRegua(opts: { hoje?: Date; intervaloMs?: [number, number]; dryRun?: boolean; semRelatorio?: boolean } = {}) {
   const hoje = opts.hoje ?? new Date()
   const dow = hoje.getDay(), hora = hoje.getHours()
   if (!opts.dryRun && (dow === 0 || hora < 8 || hora >= 18)) return { pulado: 'fora do horário comercial', enviados: [] }
+  if (!diaUtil(hoje)) return { pulado: 'domingo/feriado — as etapas saem no próximo dia útil', enviados: [] }
   const d = (n: number) => { const x = new Date(hoje); x.setDate(x.getDate() + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}` }
-  // datas-alvo de cada etapa: hoje; na segunda, também a de ontem (domingo)
-  const datas = (dias: number) => dow === 1 ? [d(-dias), d(-dias - 1)] : [d(-dias)]
+  // dias cobertos por esta rodada: hoje + os dias pulados desde o último dia útil (domingo/feriados)
+  const cobertos = [0]
+  for (let n = 1; n <= 7; n++) { const x = new Date(hoje); x.setDate(x.getDate() - n); if (diaUtil(x)) break; cobertos.push(n) }
+  const datas = (dias: number) => cobertos.map(n => d(-dias - n))
   const enviados: EnvioRegua[] = []
   const prometidos = opts.dryRun ? [] : await processarPrazosPrometidos().catch(e => [{ leadId: '', empresa: '', ok: false, erro: (e as Error).message }])
   const [min, max] = opts.intervaloMs ?? [60000, 90000]

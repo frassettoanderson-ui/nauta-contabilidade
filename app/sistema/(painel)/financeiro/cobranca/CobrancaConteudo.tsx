@@ -84,7 +84,10 @@ export default function FinanceiroPage() {
   const [pago, setPago] = useState<Row | null>(null)
   const [gerando, setGerando] = useState<string | null>(null)
   // Popup de cobrança: um cliente (row) ou todos ('todos')
-  const [cobrar, setCobrar] = useState<Row | 'todos' | null>(null)
+  const [cobrar, setCobrar] = useState<Row | 'todos' | 'selecionados' | null>(null)
+  // 28/11/2026 (usuário): flags para ticar as empresas e mandar um modelo só para as marcadas (ex.: Acompanhamento p/ uns, Cobrança firme p/ outros)
+  const [marcados, setMarcados] = useState<Set<string>>(new Set())
+  const marcar = (id: string) => setMarcados(m => { const n = new Set(m); if (n.has(id)) n.delete(id); else n.add(id); return n })
   // Abas: Atuan (em atraso, cobrança automática/manual) e Nauta Contabilidade (todos os clientes, só baixa manual)
   const [aba, setAba] = useState<'atuan' | 'avencer' | 'nauta'>('atuan')
   // Aba "Vencem em <mês>": lembrete com PIX e boleto do mês (1 por cliente por dia)
@@ -231,11 +234,18 @@ export default function FinanceiroPage() {
                 <Loader2 size={13} className="animate-spin" /> Cobrando… {massa.feitos}/{massa.total}
               </span>
             ) : (
+              <>
+              <button onClick={() => setCobrar('selecionados')} disabled={!marcados.size}
+                title={marcados.size ? 'Escolher a mensagem e enviar só para as empresas marcadas' : 'Marque as empresas na lista (caixinha à esquerda)'}
+                className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl text-sm font-bold disabled:opacity-40" style={{ background: '#0ea5e9', color: '#fff' }}>
+                <Send size={14} /> Cobrar selecionados ({marcados.size})
+              </button>
               <button onClick={() => setCobrar('todos')} disabled={!pendentes}
                 title={pendentes ? 'Enviar a mensagem escolhida para todos que ainda não foram cobrados hoje' : 'Todos já foram cobrados hoje'}
                 className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl text-sm font-bold disabled:opacity-40" style={{ background: '#25D366', color: '#fff' }}>
                 <Send size={14} /> Cobrar todos ({pendentes})
               </button>
+              </>
             )
           })()}
           {aba === 'avencer' && envios?.whats && (() => {
@@ -295,6 +305,13 @@ export default function FinanceiroPage() {
           <table className="w-full text-sm whitespace-nowrap">
             <thead>
               <tr style={{ borderBottom: '1px solid var(--sys-border)' }}>
+                {aba === 'atuan' && (
+                  <th className="pl-4 py-3 w-8">
+                    <input type="checkbox" title="Marcar/desmarcar todos da lista" className="w-4 h-4 accent-[#0ea5e9] cursor-pointer"
+                      checked={sorted.length > 0 && sorted.every(r => marcados.has(s(r.lead_id)))}
+                      onChange={e => setMarcados(e.target.checked ? new Set(sorted.map(r => s(r.lead_id))) : new Set())} />
+                  </th>
+                )}
                 {COLS.map((col, i) => col.key ? (
                   <th key={i} onClick={() => toggleSort(col.key!)}
                     className="text-left text-[11px] font-bold uppercase tracking-wide text-gray-500 px-4 py-3 cursor-pointer select-none hover:text-gray-300 transition-colors">
@@ -318,6 +335,13 @@ export default function FinanceiroPage() {
                 return (
                   <tr key={s(r.lead_id)} onClick={() => setCobranca(r)}
                     className="cursor-pointer transition-colors hover:bg-white/[0.03]" style={{ borderBottom: '1px solid var(--sys-surface-4)' }}>
+                    {aba === 'atuan' && (
+                      <td className="pl-4 py-3 w-8" onClick={e => e.stopPropagation()}>
+                        <input type="checkbox" className="w-4 h-4 accent-[#0ea5e9] cursor-pointer" checked={marcados.has(s(r.lead_id))}
+                          onChange={() => marcar(s(r.lead_id))}
+                          title={(envios?.cobradosHoje ?? []).includes(s(r.lead_id)) ? 'Já cobrado hoje (não recebe de novo hoje)' : 'Marcar para a cobrança'} />
+                      </td>
+                    )}
                     <td className="px-4 py-3 font-semibold text-white">{s(r.emp_nome) || s(r.lead_nome) || '—'}</td>
                     <td className="px-4 py-3 text-[#22c55e] font-bold">{money(bol ? bol.valor : r.valor_honorario)}</td>
                     <td className="px-4 py-3 text-gray-400">{dataBR(bol ? bol.vencimento : r.proximo_vencimento)}</td>
@@ -395,8 +419,9 @@ export default function FinanceiroPage() {
       )}
 
       {cobranca && <CobrancaModal row={cobranca} onClose={() => setCobranca(null)} onChanged={load} />}
-      {cobrar && <CobrarModal alvo={cobrar} pendentes={filtered.filter(r => !(envios?.cobradosHoje ?? []).includes(s(r.lead_id)))}
-        onClose={() => setCobrar(null)} onEnviado={() => { setCobrar(null); load() }} />}
+      {cobrar && <CobrarModal alvo={cobrar}
+        pendentes={(cobrar === 'selecionados' ? (rows ?? []).filter(r => marcados.has(s(r.lead_id))) : filtered).filter(r => !(envios?.cobradosHoje ?? []).includes(s(r.lead_id)))}
+        onClose={() => setCobrar(null)} onEnviado={() => { if (cobrar === 'selecionados') setMarcados(new Set()); setCobrar(null); load() }} />}
       {linkAtraso && <LinkAtrasoModal row={linkAtraso} onClose={() => setLinkAtraso(null)} onConfirmar={sem => enviarLinkAtraso(linkAtraso, sem)} />}
       {pago && <PagoModal row={pago} onClose={() => setPago(null)} onSaved={() => { setPago(null); load() }} />}
     </div>
@@ -749,10 +774,11 @@ function rotuloEnvio(tipo: string) {
 }
 
 // Popup "Cobrar": escolhe 1 dos 5 modelos (leve → notificação final) e envia sem link de pagamento.
-function CobrarModal({ alvo, pendentes, onClose, onEnviado }: { alvo: Row | 'todos'; pendentes: Row[]; onClose: () => void; onEnviado: () => void }) {
+function CobrarModal({ alvo, pendentes, onClose, onEnviado }: { alvo: Row | 'todos' | 'selecionados'; pendentes: Row[]; onClose: () => void; onEnviado: () => void }) {
   const [modelo, setModelo] = useState(1)
   const [enviando, setEnviando] = useState(false)
-  const todos = alvo === 'todos'
+  const sel = alvo === 'selecionados'
+  const todos = alvo === 'todos' || sel
   const exemplo: Row | undefined = todos ? pendentes[0] : alvo
   const prev = (() => {
     const m = MODELOS_COBRANCA.find(x => x.id === modelo)!
@@ -771,7 +797,7 @@ function CobrarModal({ alvo, pendentes, onClose, onEnviado }: { alvo: Row | 'tod
     setEnviando(true)
     try {
       if (todos) {
-        const r = await cobrarTodosComModelo(modelo)
+        const r = await cobrarTodosComModelo(modelo, sel ? pendentes.map(p => s(p.lead_id)) : undefined)
         alert(r.iniciado ? `Cobrança iniciada para ${r.total} cliente(s). Os envios acontecem em segundo plano — acompanhe pelo contador no topo.` : 'Nenhum cliente pendente de cobrança hoje.')
       } else {
         const r = await cobrarComModelo(s(alvo.lead_id), modelo)
@@ -788,9 +814,9 @@ function CobrarModal({ alvo, pendentes, onClose, onEnviado }: { alvo: Row | 'tod
       <div className="relative w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl p-6" style={{ background: 'var(--sys-modal)', border: '1px solid var(--sys-border-2)' }}>
         <button onClick={onClose} className="absolute top-4 right-4 text-gray-500 hover:text-white"><X size={20} /></button>
         <div className="text-center mb-5">
-          <h2 className="text-lg font-black text-white">{todos ? 'Cobrar todos' : 'Cobrar cliente'}</h2>
+          <h2 className="text-lg font-black text-white">{sel ? 'Cobrar selecionados' : todos ? 'Cobrar todos' : 'Cobrar cliente'}</h2>
           <p className="text-sm text-gray-500 mt-1">
-            {todos ? `${pendentes.length} cliente(s) em atraso ainda não cobrados hoje` : (s((alvo as Row).emp_nome) || s((alvo as Row).lead_nome))}
+            {sel ? `${pendentes.length} empresa(s) marcada(s) ainda não cobrada(s) hoje` : todos ? `${pendentes.length} cliente(s) em atraso ainda não cobrados hoje` : (s((alvo as Row).emp_nome) || s((alvo as Row).lead_nome))}
             {' · '}escolha a mensagem — vai por WhatsApp e e-mail, sem link de pagamento
           </p>
         </div>

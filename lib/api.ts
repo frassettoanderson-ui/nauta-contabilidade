@@ -636,8 +636,8 @@ export function enviarCobrancaAgora(leadId: string, tipo: TipoEnvioCobranca): Pr
 export function cobrarComModelo(leadId: string, modelo: number): Promise<{ envios: { canal: string; ok: boolean; erro?: string }[] }> {
   return postEnvios({ leadId, modeloCobranca: modelo }).then(r => json(r))
 }
-export function cobrarTodosComModelo(modelo: number): Promise<{ iniciado: boolean; total: number }> {
-  return postEnvios({ cobrarTodos: true, modelo }).then(r => json(r))
+export function cobrarTodosComModelo(modelo: number, leadIds?: string[]): Promise<{ iniciado: boolean; total: number }> {
+  return postEnvios({ cobrarTodos: true, modelo, ...(leadIds ? { leadIds } : {}) }).then(r => json(r))
 }
 // Aba "Vencem em <mês>": lembrete com PIX e boleto do mês (1 por cliente por dia)
 export function lembrarBoleto(leadId: string, cobrancaId?: string): Promise<{ envios: { canal: string; ok: boolean; erro?: string }[] }> {

@@ -45,7 +45,9 @@ export async function POST(req: NextRequest) {
     try {
       const ja = new Set(await cobradosHoje(g.empresaId!))
       const rows = await listFinanceiro(g.empresaId!) as Record<string, unknown>[]
-      const ids = rows.filter(r => r.status_global === 'atrasado' && r.contabilidade !== 'nauta' && !ja.has(String(r.lead_id))).map(r => String(r.lead_id))
+      // 28/11/2026: { leadIds } = só as empresas marcadas na tela (flags); sem leadIds = todos em atraso
+      const escolhidos = Array.isArray(body.leadIds) ? new Set((body.leadIds as unknown[]).map(String)) : null
+      const ids = rows.filter(r => r.status_global === 'atrasado' && r.contabilidade !== 'nauta' && !ja.has(String(r.lead_id)) && (!escolhidos || escolhidos.has(String(r.lead_id)))).map(r => String(r.lead_id))
       if (!ids.length) return NextResponse.json({ iniciado: false, total: 0 })
       return NextResponse.json(await cobrarTodos(ids, Number(body.modelo)))
     } catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 400 }) }

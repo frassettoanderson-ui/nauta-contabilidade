@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback, useRef } from 'react'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import { Loader2, Check, CheckCircle2, Link2, Rocket, MessageCircle, Pencil, ClipboardCheck, X, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Copy, ExternalLink, Clock, Briefcase, LayoutGrid, List as ListIcon, Eye, EyeOff, Search, BellRing, Send, RefreshCw } from 'lucide-react'
-import { getOnboardingBoard, setOnboardingCheck, concluirOnboarding, gerarLinkCadastro, abrirFichaObrigo, enviarParaSocietario, type OnboardingCliente } from '@/lib/api'
+import { getOnboardingBoard, setOnboardingCheck, concluirOnboarding, gerarLinkCadastro, gerarLinkCadastroLead, abrirFichaObrigo, enviarParaSocietario, type OnboardingCliente } from '@/lib/api'
 import { SETORES, itensDoSetor, podeEditarSetor, checksEfetivos, setorConcluido, setorItensCompletos, tudoConcluido, doneKey, ITEM_CADASTRO, type SetorId } from '@/lib/onboarding-checklist'
 import { ONBOARDING_CATEGORIAS } from '@/lib/onboarding'
 import { useRealtime } from '@/components/sistema/useRealtime'
@@ -189,6 +189,19 @@ ${j.msg || ''}` : (j.error || 'Não consegui atualizar.'))
     } catch { alert('Erro ao gerar o link.') }
   }
 
+  // 30/11/2026 (usuário): "preciso que tenha um símbolo de gerar link para o cadastro (completar)" — ícone no quadro; usa o link do
+  // lead (/cadastro/<token>), que REAPROVEITA o link ainda válido (não invalida o que já foi mandado ao cliente) e cria a ficha se faltar.
+  const [gerandoLink, setGerandoLink] = useState<string | null>(null)
+  async function linkCompletar(c: OnboardingCliente) {
+    setGerandoLink(c.id)
+    try {
+      const r = await gerarLinkCadastroLead(c.id)
+      if (!r?.url) throw new Error('sem link')
+      await navigator.clipboard?.writeText(r.url).catch(() => {})
+      alert(`Link para ${c.emp_nome || c.nome} completar o cadastro (já copiado):\n\n${r.url}`)
+    } catch { alert('Erro ao gerar o link do cadastro.') } finally { setGerandoLink(null) }
+  }
+
   function MiniBtn({ title, onClick, color = '#9ca3af', children }: { title: string; onClick: () => void; color?: string; children: React.ReactNode }) {
     return (
       <button title={title} onClick={onClick}
@@ -332,6 +345,9 @@ ${j.msg || ''}` : (j.error || 'Não consegui atualizar.'))
                         <MiniBtn title="Enviar para o Societário (novo formulário no Kanban)" onClick={() => setParaSocietario(c)} color="#f59e0b"><Briefcase size={14} /></MiniBtn>
                         {ehNauta && <MiniBtn title="Avisar Erviton (novo cliente)" onClick={() => setAvisoGui(c)} color="#38bdf8"><BellRing size={14} /></MiniBtn>}
                         <MiniBtn title="Atualizar tudo (Obrigô, CRM e pastas)" onClick={() => atualizarTudo(c)} color="#a78bfa">{atualizando === c.id ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}</MiniBtn>
+                      <MiniBtn title="Gerar link para o cliente completar o cadastro (copia o link)" onClick={() => linkCompletar(c)} color="#a99bff">
+                          {gerandoLink === c.id ? <Loader2 size={14} className="animate-spin" /> : <Link2 size={14} />}
+                        </MiniBtn>
                       <MiniBtn title="Cadastro (Obrigô)" onClick={() => abrirCadastro(c)} color="#22c55e">
                           {abrindo === c.id ? <Loader2 size={15} className="animate-spin" /> : <ClipboardCheck size={15} />}
                         </MiniBtn>
@@ -401,6 +417,9 @@ ${j.msg || ''}` : (j.error || 'Não consegui atualizar.'))
                       {!meiNauta && <MiniBtn title="Enviar para o Societário (novo formulário no Kanban)" onClick={() => setParaSocietario(c)} color="#f59e0b"><Briefcase size={14} /></MiniBtn>}
                       {ehNauta && <MiniBtn title="Avisar Erviton (novo cliente)" onClick={() => setAvisoGui(c)} color="#38bdf8"><BellRing size={14} /></MiniBtn>}
                         <MiniBtn title="Atualizar tudo (Obrigô, CRM e pastas)" onClick={() => atualizarTudo(c)} color="#a78bfa">{atualizando === c.id ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}</MiniBtn>
+                      <MiniBtn title="Gerar link para o cliente completar o cadastro (copia o link)" onClick={() => linkCompletar(c)} color="#a99bff">
+                        {gerandoLink === c.id ? <Loader2 size={14} className="animate-spin" /> : <Link2 size={14} />}
+                      </MiniBtn>
                       <MiniBtn title="Cadastro (Obrigô)" onClick={() => abrirCadastro(c)} color="#22c55e">
                         {abrindo === c.id ? <Loader2 size={15} className="animate-spin" /> : <ClipboardCheck size={15} />}
                       </MiniBtn>

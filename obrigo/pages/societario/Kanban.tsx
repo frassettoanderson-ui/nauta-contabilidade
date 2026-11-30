@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Pencil, Eye, EyeOff, Plus, Archive, ExternalLink } from 'lucide-react';
 import { useAuth, temPermissao, useEhNauta } from '../../lib/auth';
 import { useToast } from '../../components/ui';
+import { api } from '../../lib/api';
 import {
   COR, ETAPAS, CONCLUIDOS, FRENTES, LINK_REGIN, HONORARIO_SIT, socApi, semaforo, diasAte, nomeCliente, rotuloNatureza, idxEtapa,
   emSoneca, arquivado, voltaEm, travaMovimento, frenteSalva, salvarFrente, daFrente, mascaraMoeda, moedaParaNumero, numeroParaMoeda,
@@ -239,12 +240,26 @@ function Cartao({ p, modo, aberto, onAlternar, podeOperar, onArrastar, onFicha, 
     return Math.round((t.filter((i) => i.feito).length / t.length) * 100);
   })();
 
+  // 30/11/2026 (usuário): "no quadro do societário, crie um botão para enviar para o onboarding" — usa a mesma ação do
+  // "Devolver ao Onboarding" da lista de Empresas (com quadro no ERP → reabre; sem → cria o lead/quadro no Onboarding).
+  async function enviarOnboarding() {
+    if (!p.empresaId) return;
+    if (!confirm(`Enviar ${nomeCliente(p)} para o Onboarding?\n\nA empresa aparece no Kanban do Onboarding (e sai da lista de Empresas até o onboarding ser concluído). O processo do Societário continua aqui.`)) return;
+    try {
+      const r = await api.post<{ reaberto: boolean; noKanban: boolean }>(`/empresas/${p.empresaId}/reabrir-onboarding`);
+      toast(r?.noKanban ? 'ok' : 'erro', r?.noKanban ? `${nomeCliente(p)} enviada para o Onboarding.` : 'Marcada para o Onboarding, mas o quadro não foi criado no Kanban — avise o suporte.');
+    } catch (e) { toast('erro', erroMsg(e)); }
+  }
+
   async function gravarNome() {
     const n = nome.trim(); setRenomeando(false);
     if (!n || n === p.empresa?.razaoSocial) return;
     try { onTrocar(await socApi.renomear(p.id, n)); toast('ok', 'Nome alterado.'); } catch (e) { toast('erro', erroMsg(e)); }
   }
   const stop = { onMouseDown: (e: React.MouseEvent) => e.stopPropagation(), onFocus: () => setFocado(true), onBlur: () => setFocado(false), 'data-sem-arrastar': true } as const;
+  const onbEl = podeOperar && p.empresaId ? (
+    <button {...stop} onClick={enviarOnboarding} className="block text-[11px] text-marca-600 hover:underline" title="Envia esta empresa para o Kanban do Onboarding">↪ enviar para o Onboarding</button>
+  ) : null;
 
   const nomeEl = renomeando ? (
     <input autoFocus className={INP} value={nome} {...stop} onChange={(e) => setNome(e.target.value)}
@@ -344,6 +359,7 @@ function Cartao({ p, modo, aberto, onAlternar, podeOperar, onArrastar, onFicha, 
         <>
           {reginEl}{reqEl}{ticks}
           {!fin && <button onClick={onChecklist} className="text-[11px] text-marca-600 hover:underline">☑ ver checklist ({p.progresso}%)</button>}
+          {onbEl}
           {!fin && aberto && (
             <div className="space-y-1.5 border-t border-slate-100 pt-1.5" {...stop}>
               <div className="flex gap-1">
@@ -376,6 +392,7 @@ function Cartao({ p, modo, aberto, onAlternar, podeOperar, onArrastar, onFicha, 
         <>
           {soneca}{ticks}{reqEl}
           {!fin && <button onClick={onChecklist} className="text-[11px] text-marca-600 hover:underline">☑ ver checklist</button>}
+          {onbEl}
           <Observacao p={p} onCampo={onCampo} stop={stop} dis={!podeOperar || fin} />
           <div className="text-[12px] text-slate-700">{nomeCliente(p)}</div>
           <div className="text-[11px] text-slate-500"><b>{rotuloNatureza(p.natureza)}</b> · {p.servico}</div>

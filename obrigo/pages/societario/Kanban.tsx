@@ -257,7 +257,8 @@ function Cartao({ p, modo, aberto, onAlternar, podeOperar, onArrastar, onFicha, 
     try { onTrocar(await socApi.renomear(p.id, n)); toast('ok', 'Nome alterado.'); } catch (e) { toast('erro', erroMsg(e)); }
   }
   const stop = { onMouseDown: (e: React.MouseEvent) => e.stopPropagation(), onFocus: () => setFocado(true), onBlur: () => setFocado(false), 'data-sem-arrastar': true } as const;
-  const onbEl = podeOperar && p.empresaId ? (
+  // 30/11/2026 (usuário): o botão só existe nas duas primeiras colunas (Formulário e Viabilidade)
+  const onbEl = podeOperar && p.empresaId && !fin && etapaI >= 0 && etapaI <= 1 ? (
     <button {...stop} onClick={enviarOnboarding} className="block text-[11px] text-marca-600 hover:underline" title="Envia esta empresa para o Kanban do Onboarding">↪ enviar para o Onboarding</button>
   ) : null;
 

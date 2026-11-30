@@ -68,7 +68,34 @@ const saudacao = () => { const h = new Date().getHours(); return h < 12 ? 'Bom d
 const soDigitos = (v: unknown) => String(v ?? '').replace(/\D/g, '')
 
 interface Vencido { venc: string; valor: number; link: string }
-interface Ctx { leadId: string; empresaId: string | null; nome: string; empresa: string; whatsapp: string; email: string; cobrancaId: string | null; valor: number; venc: string; ref: string; link: string; pix: string; vencidos?: Vencido[] }
+interface Ctx { leadId: string; empresaId: string | null; nome: string; empresa: string; whatsapp: string; email: string; cobrancaId: string | null; valor: number; venc: string; ref: string; link: string; pix: string; pixRotulo?: string; vencidos?: Vencido[] }
+
+// 30/11/2026 (usuário: "colocando o CNPJ como chave e tem que dar baixa automático"): o PIX continua sendo o copia e cola
+// da COBRANÇA (é ele que dá a baixa automática no Asaas), mas antes do código vai uma linha com a chave PIX de verdade.
+// A chave é lida do próprio QR dinâmico (o mesmo JWS que o banco do cliente consulta) — sai sempre a chave real (hoje o CNPJ).
+const fmtChave = (k: string) => /^\d{14}$/.test(k) ? k.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : k
+// o QR traz o nome do recebedor cortado em 25 letras ('ATUAN CONTABILIDADE DIGIT'): tira a palavra cortada
+const nomeRec = (n: unknown) => { let x = String(n || '').trim(); if (!x) return ''; if (x.length >= 25) x = x.replace(/\s+\S*$/, ''); return ` (${x})` }
+async function rotuloPix(payload: string): Promise<string> {
+  const padrao = '💠 *PIX copia e cola* — copie o código abaixo e cole no app do seu banco, em *Pix › Copia e Cola*.'
+  try {
+    let url = ''
+    for (let i = 0; i + 4 <= payload.length;) {
+      const t = payload.slice(i, i + 2), n = Number(payload.slice(i + 2, i + 4)), v = payload.slice(i + 4, i + 4 + n); i += 4 + n
+      if (t === '26') for (let j = 0; j + 4 <= v.length;) {
+        const t2 = v.slice(j, j + 2), n2 = Number(v.slice(j + 2, j + 4)); if (t2 === '25') url = v.slice(j + 4, j + 4 + n2); j += 4 + n2
+      }
+    }
+    if (!url) return padrao
+    const r = await fetch('https://' + url, { signal: AbortSignal.timeout(6000) })
+    const parte = (await r.text()).split('.')[1] || ''
+    const d = JSON.parse(Buffer.from(parte.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'))
+    const chave = String(d?.chave || '')
+    if (!chave) return padrao
+    const tipo = /^\d{14}$/.test(chave) ? 'CNPJ ' : ''
+    return `💠 *PIX copia e cola* — chave PIX ${tipo}*${fmtChave(chave)}*${nomeRec(d?.recebedor?.nome)}\nCopie o código abaixo e cole no app do seu banco, em *Pix › Copia e Cola*. O pagamento é identificado na hora.`
+  } catch { return padrao }
+}
 
 // Honorários vencidos em aberto (fora a cobrança do envio) — vão junto no lembrete do mês (05/11/2026)
 async function boletosVencidos(leadId: string, exceto: string | null): Promise<Vencido[]> {
@@ -182,7 +209,7 @@ function boletos(c: Ctx): { rotulo: string; link: string }[] {
 // Monta as partes do WhatsApp: texto → PIX (sozinho, fácil de copiar) → boleto(s) → aviso Pix Automático
 function partesWhats(corpo: string, c: Ctx, pixAuto: boolean): string[] {
   const partes = [corpo]
-  if (c.pix) partes.push(c.pix)
+  if (c.pix) { if (c.pixRotulo) partes.push(c.pixRotulo); partes.push(c.pix) }
   for (const b of boletos(c)) partes.push(`📄 ${b.rotulo}: ${b.link}`)
   if (pixAuto) partes.push(PIX_AUTO_RODAPE)
   return partes
@@ -198,7 +225,7 @@ function corpoEmail(corpo: string, c: Ctx, pixAuto: boolean): { html: string; te
   const h: string[] = ['<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#1e293b;line-height:1.55">']
   h.push(`<p style="margin:0 0 12px;white-space:pre-line">${escHtml(corpoLimpo)}</p>`)
   if (c.pix) {
-    h.push('<p style="margin:14px 0 6px;font-weight:bold">PIX copia e cola:</p>')
+    h.push(`<p style="margin:14px 0 6px;font-weight:bold">${escHtml((c.pixRotulo || 'PIX copia e cola:').replace(/\*/g, ''))}</p>`)
     h.push(`<a href="${escHtml(c.link || '#')}" style="${box}">${escHtml(c.pix)}</a>`)
     h.push('<p style="margin:6px 0 0;color:#64748b;font-size:12px">Toque/segure o código acima para copiar.</p>')
   }
@@ -207,7 +234,7 @@ function corpoEmail(corpo: string, c: Ctx, pixAuto: boolean): { html: string; te
   h.push('</div>')
 
   const t: string[] = [corpoLimpo, '']
-  if (c.pix) t.push('PIX copia e cola:', c.pix, '')
+  if (c.pix) t.push((c.pixRotulo || 'PIX copia e cola:').replace(/\*/g, ''), c.pix, '')
   for (const b of boletos(c)) t.push(`${b.rotulo}: ${b.link}`, '')
   if (pixAuto) t.push(PIX_AUTO_RODAPE)
   return { html: h.join(''), text: t.join('\n').trim() }
@@ -297,6 +324,7 @@ export async function enviarCobranca(leadId: string, tipo: TipoEnvio, cobrancaId
   }
   if (comVencidos) c.vencidos = await boletosVencidos(leadId, c.cobrancaId)
   const out: { canal: string; ok: boolean; erro?: string }[] = []
+  if (c.pix) c.pixRotulo = await rotuloPix(c.pix)
   const { corpo, assunto, pixAuto } = montar(tipo, c)
   const cartao = await opcaoCartao(leadId, simular)
   if (simular) { const p = partesWhats(corpo, c, pixAuto); if (cartao) p.push(cartao); return { leadId, tipo, envios: [], partes: p } }
@@ -719,6 +747,7 @@ export async function enviarServicoAvulso(leadId: string, cobrancaId: string) {
   if (!l || !cob) throw new Error('Cobrança não encontrada')
   let pix = ''
   if (cob.asaas_payment_id) { try { pix = await pixDaCobranca(cob.asaas_payment_id) } catch { /* sem pix */ } }
+  const pixRotulo = pix ? await rotuloPix(pix) : ''
   const nome = primeiroNome(l.fin_resp_nome || l.cli_nome_completo || l.nome)
   const corpo = `${saudacao()} ${nome}!!!\n\nSegue a cobrança do serviço *${cob.servico}* prestado para a *${l.emp_nome || l.nome}* 😊\n\nVencimento: *${dataBR(cob.vencimento)}* 📅\nValor: *${brl(Number(cob.valor))}* 💰\n\nAbaixo a chave PIX e o boleto para pagar como preferir!\n\nQualquer dúvida estamos à disposição.`
   const whatsapp = soDigitos(l.fin_resp_whatsapp || l.whatsapp || l.emp_telefone)
@@ -729,12 +758,12 @@ export async function enviarServicoAvulso(leadId: string, cobrancaId: string) {
   )
   const out: { canal: string; ok: boolean; erro?: string }[] = []
   if (whatsConfigurado() && whatsapp) {
-    const partes = [corpo, ...(pix ? [pix] : []), ...(cob.invoice_url ? [`📄 Boleto: ${cob.invoice_url}`] : [])]
+    const partes = [corpo, ...(pix ? [pixRotulo, pix].filter(Boolean) : []), ...(cob.invoice_url ? [`📄 Boleto: ${cob.invoice_url}`] : [])]
     try { const dest = await sairWhats(whatsapp, partes, l.empresa_id, l.emp_nome || l.nome, 'avulso'); await reg('whatsapp', dest, partes.join('\n\n'), true); out.push({ canal: 'whatsapp', ok: true }) }
     catch (e) { const erro = (e as Error).message; await reg('whatsapp', whatsapp, partes.join('\n\n'), false, erro); out.push({ canal: 'whatsapp', ok: false, erro }) }
   }
   if (emailConfigurado() && email) {
-    const c = { pix, link: cob.invoice_url || '' } as unknown as Ctx
+    const c = { pix, pixRotulo, link: cob.invoice_url || '' } as unknown as Ctx
     const m = corpoEmail(corpo, c, false)
     try { await enviarEmail(email, `Cobrança de serviço — ${cob.servico}`, m.html, m.text); await reg('email', email, m.text, true); out.push({ canal: 'email', ok: true }) }
     catch (e) { const erro = (e as Error).message; await reg('email', email, m.text, false, erro); out.push({ canal: 'email', ok: false, erro }) }

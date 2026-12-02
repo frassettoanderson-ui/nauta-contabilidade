@@ -2,9 +2,9 @@
 // Fluxo no servidor do Obrigô: a equipe solta o PDF na pasta "GUIAS A ENVIAR NAUTA" → o robô identifica empresa,
 // obrigação e competência → aparece aqui. "Aceitar e enviar" = baixa na lista de entregas + guia anexada +
 // envio pelo WhatsApp do escritório (Elliza no PC). PC desligado: fica "aguardando envio" e sai sozinho depois.
-// O que o robô não reconhecer vai para Robô › Revisão; confirmado lá, volta para cá.
+// 25/11/2026: o que o robô não reconhecer chega aqui como "A CLASSIFICAR" — escolha o tipo no campo e aprove (sem Revisão).
+// 02/12/2026: o commit do aviso de guia vencida (26/11) apagou sem querer o campo de tipo/competência — devolvido, com o aviso mantido.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { Check, FileText, Loader2, RefreshCw, RotateCw, X } from 'lucide-react';
 import { api, BASE, getAccessToken } from '../../lib/api';
 import { useToast } from '../../components/ui';
@@ -34,11 +34,16 @@ const ROTULO: Record<Status, [string, string]> = {
 
 export default function GuiasAprovar() {
   const toast = useToast();
-  const navigate = useNavigate();
   const [dados, setDados] = useState<Lista | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
   const ocupadoRef = useRef(false);
+  // 25/11/2026 (usuário): campo para escolher o TIPO (obrigação) e a competência antes de aprovar
+  const [tipos, setTipos] = useState<string[]>([]);
+  const [edit, setEdit] = useState<Record<string, { tipo: string; comp: string }>>({});
+  useEffect(() => { api.get<string[]>('/envios-documentos/tipos').then(setTipos).catch(() => undefined); }, []);
+  const valor = (e: Envio) => edit[e.id] ?? { tipo: e.obrigacaoNome, comp: `${e.competenciaAno}-${String(e.competenciaMes).padStart(2, '0')}` };
+  const aClassificar = (e: Envio) => !valor(e).tipo || valor(e).tipo === 'A CLASSIFICAR';
 
   const carregar = useCallback(async () => {
     if (ocupadoRef.current) return;
@@ -52,7 +57,12 @@ export default function GuiasAprovar() {
     ocupadoRef.current = true; setOcupado(e.id);
     try {
       if (tipo === 'reenviar') await api.post(`/envios-documentos/${e.id}/reenviar`, {});
-      else await api.post(`/envios-documentos/${e.id}/decidir`, { acao: tipo });
+      else if (tipo === 'aprovar') {
+        const v = valor(e);
+        if (!v.tipo || v.tipo === 'A CLASSIFICAR') { toast('erro', 'Escolha o tipo do documento antes de aprovar.'); return; }
+        const [ano, mes] = v.comp.split('-').map(Number);
+        await api.post(`/envios-documentos/${e.id}/decidir`, { acao: 'aprovar', obrigacaoNome: v.tipo, competenciaAno: ano, competenciaMes: mes });
+      } else await api.post(`/envios-documentos/${e.id}/decidir`, { acao: tipo });
       toast('ok', tipo === 'aprovar' ? 'Aceito: baixa feita e envio a caminho do cliente.' : tipo === 'recusar' ? 'Não será enviado.' : 'Vou tentar enviar de novo.');
     } catch (err) { toast('erro', erroMsg(err)); }
     finally { ocupadoRef.current = false; setOcupado(null); carregar(); }
@@ -82,10 +92,9 @@ export default function GuiasAprovar() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h1 className="text-lg font-semibold text-slate-800">Entregas de documentos — guias para aprovar</h1>
-            <p className="text-slate-500">Solte os PDFs na pasta <b>GUIAS A ENVIAR NAUTA</b>. O robô identifica a empresa e a obrigação e traz para cá. Ao aceitar, a obrigação recebe baixa e a guia vai ao cliente pelo WhatsApp.</p>
+            <p className="text-slate-500">Solte os PDFs na pasta <b>OUTROS › ENVIO DE DOCUMENTOS</b>. O robô identifica a empresa e o tipo e traz para cá. Confira o <b>tipo</b> e a <b>competência</b> (dá para trocar) e aceite: a obrigação recebe baixa e o documento vai ao cliente pelo WhatsApp.</p>
           </div>
           <div className="flex gap-2">
-            <button onClick={() => navigate('/robo/revisao')} className="rounded border border-slate-300 bg-white px-3 py-1.5 text-slate-600 hover:bg-slate-50">Não reconhecidos (Revisão)</button>
             <button onClick={carregar} className="flex items-center gap-2 rounded border border-slate-300 bg-white px-3 py-1.5 text-slate-600 hover:bg-slate-50"><RefreshCw size={14} /> Atualizar</button>
           </div>
         </div>
@@ -107,11 +116,27 @@ export default function GuiasAprovar() {
       </div>
 
       {pend.map((e) => (
-        <div key={e.id} className="rounded border border-slate-200 bg-white p-4">
+        <div key={e.id} className={`rounded border bg-white p-4 ${aClassificar(e) ? 'border-amber-400 ring-1 ring-amber-200' : 'border-slate-200'}`}>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <h3 className="font-semibold text-slate-800">{nomeEmp(e)}{e.empresa.numero ? <span className="ml-1 text-[12px] font-normal text-slate-400">#{e.empresa.numero}</span> : null}</h3>
-              <p className="text-slate-500"><b className="text-slate-700">{e.obrigacaoNome}</b> · competência {comp(e)}{e.vencimento ? ` · vencimento ${e.vencimento}` : ''} · chegou em {quando(e.createdAt)}</p>
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-slate-500">
+                <label className="flex items-center gap-1">Tipo:
+                  <select value={valor(e).tipo} onChange={(ev) => setEdit((m) => ({ ...m, [e.id]: { ...valor(e), tipo: ev.target.value } }))}
+                    className={`rounded border px-1.5 py-0.5 text-[12px] ${aClassificar(e) ? 'border-amber-400 bg-amber-50 font-semibold text-amber-800' : 'border-slate-300 text-slate-700'}`}>
+                    {aClassificar(e) && <option value="A CLASSIFICAR">⚠️ escolha o tipo…</option>}
+                    {!tipos.includes(e.obrigacaoNome) && e.obrigacaoNome !== 'A CLASSIFICAR' && <option value={e.obrigacaoNome}>{e.obrigacaoNome}</option>}
+                    {tipos.map((t) => <option key={t} value={t}>{t}</option>)}
+                  </select>
+                </label>
+                <label className="flex items-center gap-1">Competência:
+                  <input type="month" value={valor(e).comp} onChange={(ev) => setEdit((m) => ({ ...m, [e.id]: { ...valor(e), comp: ev.target.value } }))}
+                    className="rounded border border-slate-300 px-1.5 py-0.5 text-[12px] text-slate-700" />
+                </label>
+                {e.vencimento ? <span>· vencimento {e.vencimento}</span> : null}
+                <span>· chegou em {quando(e.createdAt)}</span>
+                {aClassificar(e) && <span className={`${BADGE} bg-amber-100 text-amber-800`}>o robô não reconheceu o tipo</span>}
+              </div>
               {e.vencida && <p className="mt-1 rounded border border-red-300 bg-red-50 px-2 py-1 font-semibold text-red-700">⚠ GUIA VENCIDA em {e.vencimento} — confira antes de aprovar (talvez precise emitir de novo).</p>}
             </div>
             <div className="flex shrink-0 items-center gap-2">

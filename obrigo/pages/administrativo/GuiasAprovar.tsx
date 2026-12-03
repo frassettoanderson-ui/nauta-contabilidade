@@ -137,6 +137,8 @@ export default function GuiasAprovar() {
                 <span>· chegou em {quando(e.createdAt)}</span>
                 {aClassificar(e) && <span className={`${BADGE} bg-amber-100 text-amber-800`}>o robô não reconheceu o tipo</span>}
               </div>
+              {/* 03/12/2026: o robô não segura mais por suspeita — manda para cá com o alerta (EnvioDocumento.erro) */}
+              {e.status === 'AGUARDANDO_APROVACAO' && e.erro && <p className="mt-1 rounded border border-red-300 bg-red-50 px-2 py-1 font-semibold text-red-700">{e.erro}</p>}
               {e.vencida && <p className="mt-1 rounded border border-red-300 bg-red-50 px-2 py-1 font-semibold text-red-700">⚠ GUIA VENCIDA em {e.vencimento} — confira antes de aprovar (talvez precise emitir de novo).</p>}
             </div>
             <div className="flex shrink-0 items-center gap-2">

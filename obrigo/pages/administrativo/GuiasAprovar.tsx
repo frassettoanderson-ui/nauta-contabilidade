@@ -40,9 +40,15 @@ export default function GuiasAprovar() {
   const ocupadoRef = useRef(false);
   // 25/11/2026 (usuário): campo para escolher o TIPO (obrigação) e a competência antes de aprovar
   const [tipos, setTipos] = useState<string[]>([]);
-  const [edit, setEdit] = useState<Record<string, { tipo: string; comp: string; outro?: string }>>({});
+  const [edit, setEdit] = useState<Record<string, { tipo: string; comp: string; outro?: string; legenda?: string }>>({});
   // 03/12/2026 (usuário): tipo OUTRO → campo para escrever o tipo (só letra MAIÚSCULA)
   const OUTRO = 'OUTRO';
+  // 03/12/2026 (usuário): no OUTRO abre também a mensagem ao cliente, com sugestão pronta (acompanha o tipo e a competência até ser editada)
+  const sugestao = (v: { comp: string; outro?: string }) => {
+    const t = (v.outro ?? '').trim().toLowerCase(); const [a, m] = v.comp.split('-');
+    return `📄 *${t ? t.charAt(0).toUpperCase() + t.slice(1) : 'Documento'}*${a && m ? ` (${m}/${a})` : ''}
+Segue o documento. Qualquer dúvida, estamos à disposição.`;
+  };
   const soMaiusculas = (t: string) => t.toUpperCase().replace(/[^A-ZÀ-Ý0-9 º°ª./-]/g, '').replace(/\s{2,}/g, ' ');
   useEffect(() => { api.get<string[]>('/envios-documentos/tipos').then(setTipos).catch(() => undefined); }, []);
   const valor = (e: Envio) => edit[e.id] ?? { tipo: e.obrigacaoNome, comp: `${e.competenciaAno}-${String(e.competenciaMes).padStart(2, '0')}` };
@@ -66,7 +72,7 @@ export default function GuiasAprovar() {
         if (v.tipo === OUTRO && !(v.outro ?? '').trim()) { toast('erro', 'Escreva o tipo do documento (campo ao lado de OUTRO).'); return; }
         const [ano, mes] = v.comp.split('-').map(Number);
         await api.post(`/envios-documentos/${e.id}/decidir`, v.tipo === OUTRO
-          ? { acao: 'aprovar', tipoOutro: (v.outro ?? '').trim(), competenciaAno: ano, competenciaMes: mes }
+          ? { acao: 'aprovar', tipoOutro: (v.outro ?? '').trim(), competenciaAno: ano, competenciaMes: mes, legenda: (v.legenda ?? sugestao(v)).trim() }
           : { acao: 'aprovar', obrigacaoNome: v.tipo, competenciaAno: ano, competenciaMes: mes });
       } else await api.post(`/envios-documentos/${e.id}/decidir`, { acao: tipo });
       toast('ok', tipo === 'aprovar' ? 'Aceito: baixa feita e envio a caminho do cliente.' : tipo === 'recusar' ? 'Não será enviado.' : 'Vou tentar enviar de novo.');
@@ -140,6 +146,13 @@ export default function GuiasAprovar() {
                   <input autoFocus value={valor(e).outro ?? ''} placeholder="ESCREVA O TIPO" maxLength={80}
                     onChange={(ev) => setEdit((m) => ({ ...m, [e.id]: { ...valor(e), outro: soMaiusculas(ev.target.value) } }))}
                     className="w-56 rounded border border-amber-400 bg-amber-50 px-1.5 py-0.5 text-[12px] font-semibold uppercase text-slate-800" />
+                )}
+                {valor(e).tipo === OUTRO && (
+                  <label className="flex w-full flex-col gap-1">Mensagem ao cliente (pode editar):
+                    <textarea rows={3} maxLength={2000} value={valor(e).legenda ?? sugestao(valor(e))}
+                      onChange={(ev) => setEdit((m) => ({ ...m, [e.id]: { ...valor(e), legenda: ev.target.value } }))}
+                      className="w-full max-w-xl rounded border border-amber-400 bg-amber-50 px-2 py-1 text-[12px] text-slate-800" />
+                  </label>
                 )}
                 <label className="flex items-center gap-1">Competência:
                   <input type="month" value={valor(e).comp} onChange={(ev) => setEdit((m) => ({ ...m, [e.id]: { ...valor(e), comp: ev.target.value } }))}

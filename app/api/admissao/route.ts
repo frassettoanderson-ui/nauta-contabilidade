@@ -33,5 +33,7 @@ export async function POST(req: NextRequest) {
   const empresa = String(body.empresa ?? '').trim().slice(0, 200) || null
   const atendente = String(body.atendente ?? '').trim().slice(0, 100) || 'Painel do WhatsApp'
   const l = await criarAdmissao(destinatario, empresa, atendente)
-  return NextResponse.json({ url: `${baseUrl(req)}/admissao/${l.token}` }, { headers: CORS })
+  // link do cliente sempre no domínio da Nauta (o NEXTAUTH_URL é o obrigo.com.br)
+  const base = baseUrl(req).includes('obrigo.com.br') ? 'https://nautacontabilidade.com.br' : baseUrl(req)
+  return NextResponse.json({ url: `${base}/admissao/${l.token}` }, { headers: CORS })
 }

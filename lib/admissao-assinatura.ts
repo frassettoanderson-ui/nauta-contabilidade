@@ -67,7 +67,7 @@ export async function enviarParaAssinatura(d: Record<string, unknown>) {
   const form = new FormData()
   form.append('operations', operations)
   form.append('map', JSON.stringify({ '0': ['variables.file'] }))
-  form.append('0', new Blob([pdf], { type: 'application/pdf' }), `${nome}.pdf`)
+  form.append('0', new Blob([new Uint8Array(pdf)], { type: 'application/pdf' }), `${nome}.pdf`)
   const res = await fetch(ENDPOINT, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` }, body: form, signal: AbortSignal.timeout(60000) })
   const json = JSON.parse(await res.text()) as { data?: { createDocument?: { id: string; signatures: { public_id: string; name: string; link?: { short_link?: string } }[] } }; errors?: { message: string }[] }
   if (json.errors?.length) throw new Error(json.errors[0].message)

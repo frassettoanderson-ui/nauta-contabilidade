@@ -191,9 +191,14 @@ Sai do onboarding, das cobranças para frente, das demandas pendentes e do CRM d
 
 Motivo (opcional):`, '');
       if (obs === null) return;
+      // 03/12/2026 (usuário): dá para inativar só no operacional e continuar cobrando (etiqueta COBRANÇA MANTIDA)
+      const manterCobranca = window.confirm(`Continuar COBRANDO ${e.razaoSocial}?
+
+OK = some do operacional (onboarding, demandas, painel), mas o financeiro continua cobrando.
+Cancelar = encerra também as cobranças para frente.`);
       setSituacaoId(e.id);
       try {
-        await api.post(`/empresas/${e.id}/inativar-assistido`, { dispensarPendentes: true, observacao: obs.trim() || 'Inativada pela lista de Empresas' });
+        await api.post(`/empresas/${e.id}/inativar-assistido`, { dispensarPendentes: true, manterCobranca, observacao: obs.trim() || 'Inativada pela lista de Empresas' });
         toast('ok', `${e.razaoSocial} inativada. Para ver as inativas: +Filtros › Exibir Inativas.`);
         setRefresh((r) => r + 1);
       } catch (err) { toast('erro', err instanceof ApiError ? err.message : 'Erro ao inativar.'); }

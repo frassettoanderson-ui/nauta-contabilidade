@@ -6,6 +6,9 @@ import { ptBR } from 'date-fns/locale'
 import { Loader2, Search, Link2, Plus, Copy, Check, Eye, Trash2, X } from 'lucide-react'
 import LinkAvulsoModal from '@/components/sistema/LinkAvulsoModal'
 import { CLI_FIELDS, EMP_FIELDS, SOCIO_FIELDS, type Field } from '@/lib/cadastro'
+import { NEC_ADMISSAO, ADM_EMPRESA, ADM_FUNCIONARIO, ADM_PERGUNTAS, ADM_RESERVADO, ADM_FILHO, type CampoAdm } from '@/lib/admissao-campos'
+// 03/12/2026: Ficha admissional (botão do painel do WhatsApp) — mesmos links, campos próprios
+const fAdm = (cs: CampoAdm[]): Field[] => cs.map(c => [c.k, c.label] as Field)
 
 type Row = Record<string, unknown>
 const s = (v: unknown) => String(v ?? '')
@@ -105,6 +108,7 @@ export default function LinksCadastroPage() {
                     <td className="px-3 py-3">
                       <p className="font-semibold text-white">{s(r.destinatario)}</p>
                       {!!r.observacao && <p className="text-[11px] text-gray-500 mt-0.5">{s(r.observacao)}</p>}
+                      {r.necessidade === NEC_ADMISSAO && <p className="text-[11px] font-bold mt-0.5" style={{ color: '#F47920' }}>Ficha admissional</p>}
                       {!!r.onboarding && <p className="text-[11px] font-bold mt-0.5" style={{ color: '#F47920' }}>{r.lead_id ? 'No Onboarding' : 'Vai para o Onboarding'}{r.necessidade ? ` · ${s(r.necessidade)}` : ''}</p>}
                     </td>
                     <td className="px-3 py-3 text-gray-300">{s(r.emp_nome) || s(r.cli_nome) || '—'}</td>
@@ -172,13 +176,21 @@ function DadosModal({ id, onClose }: { id: string; onClose: () => void }) {
         {!l ? <div className="flex justify-center py-16"><Loader2 size={22} className="animate-spin text-[color:var(--sys-accent)]" /></div> : (
           <>
             <div className="text-center mb-5">
-              <h2 className="text-lg font-black text-white">{s(d.emp_nome) || s(d.cli_nome_completo) || s(l.destinatario)}</h2>
+              <h2 className="text-lg font-black text-white">{s(d.adm_nome) ? `Ficha admissional — ${s(d.adm_nome)}` : s(d.emp_nome) || s(d.cli_nome_completo) || s(l.destinatario)}</h2>
               <p className="text-sm text-gray-500 mt-1">Link de {s(l.destinatario)} · preenchido {dataHora(l.preenchido_em)}</p>
             </div>
+            {l.necessidade === NEC_ADMISSAO ? <>
+              <Bloco titulo="Empregador" campos={fAdm(ADM_EMPRESA)} dados={d} />
+              <Bloco titulo="Funcionário" campos={fAdm(ADM_FUNCIONARIO)} dados={d} extra={[['Possui filhos menores?', d.adm_filhos_menores]]} />
+              {((d.adm_filhos as Row[]) ?? []).map((f, i) => <Bloco key={i} titulo={`Filho(a) ${i + 1}`} campos={fAdm(ADM_FILHO)} dados={f} />)}
+              <Bloco titulo="Outras informações" campos={fAdm(ADM_PERGUNTAS)} dados={d} />
+              <Bloco titulo="Reservado à empresa" campos={fAdm(ADM_RESERVADO)} dados={d} />
+            </> : <>
             <Bloco titulo="Dados do responsável" campos={CLI_FIELDS} dados={d} />
             <Bloco titulo="Dados da empresa" campos={EMP_FIELDS} dados={d} extra={[['Usa gás GLP?', d.emp_usa_glp]]} />
             {socios.map((so, i) => <Bloco key={i} titulo={`Sócio ${i + 1}`} campos={l.senha_gov !== undefined ? SOCIO_FIELDS : SOCIO_FIELDS.filter(f => f[0] !== 'senha_gov')} dados={so} />)}
             {l.senha_gov !== undefined && <Bloco titulo="Acesso gov.br" campos={[]} dados={{}} extra={[['Senha do gov.br', l.senha_gov]]} />}
+            </>}
           </>
         )}
       </div>

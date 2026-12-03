@@ -19,7 +19,8 @@ export async function GET(req: NextRequest) {
   if (!session) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
   const base = baseUrl(req)
   const links = await listarLinks(await empresaAtivaId())
-  return NextResponse.json(links.map(l => ({ ...l, url: `${base}/cadastro/avulso/${l.token}` })))
+  // 03/12/2026: ficha admissional abre em /admissao
+  return NextResponse.json(links.map(l => ({ ...l, url: l.necessidade === 'FICHA ADMISSIONAL' ? `${base}/admissao/${l.token}` : `${base}/cadastro/avulso/${l.token}` })))
 }
 
 // POST { destinatario, observacao?, onboarding?, necessidade? } → novo link avulso

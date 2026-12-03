@@ -240,6 +240,9 @@ export async function getOnboardingBoard(empresaId: string): Promise<OnboardingC
         AND l.empresa_id = $1
         -- 03/12/2026 (usuário): empresa inativada pelo botão da lista de Empresas do Obrigô sai do onboarding
         AND NOT EXISTS (SELECT 1 FROM clientes c WHERE c.lead_id = l.id AND c.situacao = 'inativo')
+        -- 03/12/2026: inativa no Obrigô com COBRANÇA MANTIDA (marca 'obrigo:oculto' gravada pelo Obrigô) — some só do quadro;
+        -- NÃO mexer em em_onboarding (com false o lead volta ao CRM comercial em "Fechado")
+        AND NOT EXISTS (SELECT 1 FROM onboarding_checks oc WHERE oc.lead_id = l.id AND oc.item_key = 'obrigo:oculto')
       ORDER BY COALESCE(l.onboarding_iniciado_em, l.criado_em) DESC`, // mais novas primeiro (à esquerda)
     [empresaId]
   )

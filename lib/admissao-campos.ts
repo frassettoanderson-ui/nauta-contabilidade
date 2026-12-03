@@ -4,7 +4,7 @@
 
 export const NEC_ADMISSAO = 'FICHA ADMISSIONAL'
 
-export type CampoAdm = { k: string; label: string; tipo?: 'texto' | 'data' | 'cpf' | 'cep' | 'dinheiro' | 'uf' | 'select' | 'simnao'; opcoes?: string[]; obrig?: boolean; largo?: boolean }
+export type CampoAdm = { k: string; label: string; tipo?: 'texto' | 'data' | 'cpf' | 'cep' | 'dinheiro' | 'uf' | 'select' | 'simnao' | 'fone'; opcoes?: string[]; obrig?: boolean; largo?: boolean }
 
 export const ESTADO_CIVIL = ['Solteiro(a)', 'Casado(a)', 'União estável', 'Divorciado(a)', 'Separado(a)', 'Viúvo(a)']
 export const ESCOLARIDADE = ['Fundamental incompleto', 'Fundamental completo', 'Médio incompleto', 'Médio completo',
@@ -55,5 +55,14 @@ export const ADM_FILHO: CampoAdm[] = [
   { k: 'local', label: 'Local de nascimento' },
 ]
 
-export const ADM_TODOS = [...ADM_EMPRESA, ...ADM_FUNCIONARIO, ...ADM_PERGUNTAS, ...ADM_RESERVADO]
+// 03/12/2026 (usuário): "nós mandamos para o empregador, ele manda para o funcionário, que preenche e devolve; o empregador
+// preenche a parte dele" + "só o empregador assina" (Autentique, código por SMS no celular).
+export const ADM_RESP: CampoAdm[] = [
+  { k: 'adm_resp_nome', label: 'Nome de quem assina pela empresa', obrig: true, largo: true },
+  { k: 'adm_resp_cpf', label: 'CPF de quem assina', tipo: 'cpf', obrig: true },
+  { k: 'adm_resp_celular', label: 'Celular (recebe o código da assinatura por SMS)', tipo: 'fone', obrig: true },
+]
+export const ADM_ETAPA1 = [...ADM_FUNCIONARIO, ...ADM_PERGUNTAS]           // funcionário
+export const ADM_ETAPA2 = [...ADM_EMPRESA, ...ADM_RESERVADO, ...ADM_RESP]  // empregador
+export const ADM_TODOS = [...ADM_EMPRESA, ...ADM_FUNCIONARIO, ...ADM_PERGUNTAS, ...ADM_RESERVADO, ...ADM_RESP]
 export const MAX_FILHOS = 6

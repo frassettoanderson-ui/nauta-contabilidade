@@ -1,11 +1,13 @@
 import { randomBytes } from 'crypto'
 import pool from './db'
-import { NEC_ADMISSAO, ADM_TODOS, ADM_FILHO, MAX_FILHOS } from './admissao-campos'
+import { NEC_ADMISSAO, ADM_ETAPA1, ADM_ETAPA2, ADM_FILHO, MAX_FILHOS } from './admissao-campos'
 
-// 03/12/2026 (usuário): Ficha admissional mandada pelo botão do painel do WhatsApp. Fica na tabela cadastro_links
+// 03/12/2026 (usuário): Ficha admissional mandada pelo ícone do painel do WhatsApp. Fica na tabela cadastro_links
 // (necessidade = 'FICHA ADMISSIONAL', sem onboarding) — aparece em Relatórios › Links de cadastro com "Ver dados".
 // O telefone e o número (bot) da conversa ficam na observação ("... | fone=55... | bot=NAUTA"): o robô do PC usa para
-// avisar na própria conversa quando o cliente envia e o painel para achar a ficha do contato.
+// avisar na própria conversa quando a ficha fica pronta e o painel para achar a ficha do contato.
+// Fluxo em 2 etapas no MESMO link: dados.etapa '' → funcionário preenche (etapa 'funcionario') → empregador completa
+// (preenchido_em) e assina na Autentique (código por SMS) — dados._assinatura = { doc_id, assinatura_id, link }.
 const NAUTA = 'b996666a-b63f-4d0b-a5d2-1fb75d7dbbe9'
 const OBS = 'Ficha admissional (painel do WhatsApp)'
 
@@ -25,37 +27,55 @@ export async function abrirAdmissao(token: string) {
     `UPDATE cadastro_links SET aberto_em = COALESCE(aberto_em, now())
       WHERE token = $1 AND necessidade = $2 RETURNING dados, preenchido_em`, [token, NEC_ADMISSAO])
   if (!r.rows[0]) return null
-  return { dados: (r.rows[0].dados ?? {}) as Record<string, unknown>, preenchido: !!r.rows[0].preenchido_em }
+  const dados = (r.rows[0].dados ?? {}) as Record<string, unknown>
+  const ass = (dados._assinatura ?? null) as { link?: string } | null
+  const publico = { ...dados }; delete publico._assinatura
+  return { dados: publico, preenchido: !!r.rows[0].preenchido_em, etapa: String(dados.etapa ?? ''), assinar: ass?.link ?? null }
 }
 
-// ficha já preenchida (página de impressão) — só pelo token, sem marcar abertura
+// ficha (página de impressão / PDF) — só pelo token, sem marcar abertura
 export async function fichaPorToken(token: string) {
   const r = await pool.query(
-    `SELECT destinatario, dados, preenchido_em FROM cadastro_links WHERE token = $1 AND necessidade = $2`, [token, NEC_ADMISSAO])
-  return (r.rows[0] ?? null) as { destinatario: string; dados: Record<string, unknown>; preenchido_em: string | null } | null
+    `SELECT id, destinatario, dados, preenchido_em FROM cadastro_links WHERE token = $1 AND necessidade = $2`, [token, NEC_ADMISSAO])
+  return (r.rows[0] ?? null) as { id: string; destinatario: string; dados: Record<string, unknown>; preenchido_em: string | null } | null
 }
 
-// só os campos da ficha (o resto do corpo é ignorado)
-export function limparAdmissao(body: Record<string, unknown>) {
-  const s = (v: unknown) => String(v ?? '').trim().slice(0, 300)
+const txt = (v: unknown) => String(v ?? '').trim().slice(0, 300)
+
+// etapa 1 (funcionário): dados pessoais, filhos e perguntas
+export function limparEtapa1(body: Record<string, unknown>) {
   const d: Record<string, unknown> = {}
-  for (const c of ADM_TODOS) d[c.k] = s(body[c.k])
+  for (const c of ADM_ETAPA1) d[c.k] = txt(body[c.k])
   d.adm_filhos_menores = body.adm_filhos_menores === 'Sim' ? 'Sim' : body.adm_filhos_menores === 'Não' ? 'Não' : ''
   const filhos = Array.isArray(body.adm_filhos) ? (body.adm_filhos as Record<string, unknown>[]).slice(0, MAX_FILHOS) : []
   d.adm_filhos = d.adm_filhos_menores === 'Sim'
-    ? filhos.map(f => Object.fromEntries(ADM_FILHO.map(c => [c.k, s(f?.[c.k])]))).filter(f => f.nome)
+    ? filhos.map(f => Object.fromEntries(ADM_FILHO.map(c => [c.k, txt(f?.[c.k])]))).filter(f => f.nome)
     : []
   return d
 }
 
-export async function salvarAdmissao(token: string, dados: Record<string, unknown>) {
+// etapa 2 (empregador): empresa, reservado à empresa e quem assina
+export function limparEtapa2(body: Record<string, unknown>) {
+  const d: Record<string, unknown> = {}
+  for (const c of ADM_ETAPA2) d[c.k] = txt(body[c.k])
+  return d
+}
+
+export async function lerDados(token: string) {
+  const r = await pool.query(`SELECT dados, preenchido_em FROM cadastro_links WHERE token = $1 AND necessidade = $2`, [token, NEC_ADMISSAO])
+  if (!r.rows[0]) return null
+  return { dados: (r.rows[0].dados ?? {}) as Record<string, unknown>, preenchido: !!r.rows[0].preenchido_em }
+}
+
+export async function gravarDados(token: string, dados: Record<string, unknown>, concluir: boolean) {
   const r = await pool.query(
-    `UPDATE cadastro_links SET dados = $3, preenchido_em = COALESCE(preenchido_em, now()), atualizado_em = now()
-      WHERE token = $1 AND necessidade = $2 RETURNING id`, [token, NEC_ADMISSAO, JSON.stringify(dados)])
+    `UPDATE cadastro_links SET dados = $3, atualizado_em = now(),
+            preenchido_em = CASE WHEN $4 THEN COALESCE(preenchido_em, now()) ELSE preenchido_em END
+      WHERE token = $1 AND necessidade = $2 RETURNING id`, [token, NEC_ADMISSAO, JSON.stringify(dados), concluir])
   return !!r.rows[0]
 }
 
-// fichas PREENCHIDAS — por telefone (últimos 8 dígitos) ou desde uma data (robô do PC)
+// fichas CONCLUÍDAS (empregador completou) — por telefone (últimos 8 dígitos) ou desde uma data (robô do PC)
 export async function listarAdmissoes(fone: string, desde: string) {
   const f = fone.replace(/\D/g, '').slice(-8)
   const r = await pool.query(

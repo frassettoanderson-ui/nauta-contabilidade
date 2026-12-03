@@ -133,14 +133,13 @@ export default async function FichaImpressaPage({ params }: { params: { token: s
 
             <Secao n={5} titulo="Reservado à empresa"><Grade itens={g(ADM_RESERVADO)} /></Secao>
 
-            {/* assinaturas */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 40, marginTop: 56, breakInside: 'avoid' }}>
-              {[['Empregador', String(d.adm_empresa ?? '')], ['Empregado', String(d.adm_nome ?? '')]].map(([l, n]) => (
-                <div key={l} style={{ textAlign: 'center' }}>
-                  <div style={{ borderTop: `1px solid ${MARINHO}`, paddingTop: 6, fontSize: 12, fontWeight: 700, color: MARINHO }}>{n || ' '}</div>
-                  <div style={{ fontSize: 10, color: CINZA, textTransform: 'uppercase', letterSpacing: 0.5 }}>{l}</div>
-                </div>
-              ))}
+            {/* 03/12/2026 (usuário): só o empregador assina (Autentique, código por SMS) */}
+            <div style={{ display: 'flex', justifyContent: 'center', marginTop: 56, breakInside: 'avoid' }}>
+              <div style={{ width: '55%', textAlign: 'center' }}>
+                <div style={{ borderTop: `1px solid ${MARINHO}`, paddingTop: 6, fontSize: 12, fontWeight: 700, color: MARINHO }}>{String(d.adm_resp_nome ?? '') || ' '}</div>
+                <div style={{ fontSize: 10, color: CINZA, textTransform: 'uppercase', letterSpacing: 0.5 }}>Empregador{d.adm_empresa ? ` — ${String(d.adm_empresa)}` : ''}</div>
+                {!!d._assinatura && <div style={{ fontSize: 10, color: CINZA, marginTop: 4 }}>Assinatura eletrônica pela Autentique (código por SMS)</div>}
+              </div>
             </div>
           </div>
           <div style={{ borderTop: `1px solid ${BORDA}`, padding: '8px 26px', fontSize: 10, color: CINZA, display: 'flex', justifyContent: 'space-between' }}>

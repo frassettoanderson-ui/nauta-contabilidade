@@ -314,11 +314,8 @@ export default function EmpresaFicha() {
           <div className="flex items-center gap-2"><label className={LBL}>Ativa?</label>
             <button title="Exibir/ocultar datas" onClick={() => setMostrarDatas((v) => !v)} className="text-status-danger hover:text-red-700"><CalendarDays size={13} /></button>
           </div>
-          <select className={INP} value={form.ativo ? 'sim' : 'nao'} disabled={!podeEditar} onChange={(e) => {
-            // 06/11/2026: inativar exclui as cobranças para frente no Asaas (ao salvar)
-            if (e.target.value === 'nao' && empresa.ativo && !window.confirm('Ao salvar com "Ativa? Não", TODAS as cobranças para frente deste cliente serão excluídas (assinatura e boletos ainda não vencidos). As já vencidas continuam. Confirmar?')) return;
-            set('ativo', e.target.value === 'sim');
-          }}><option value="sim">Sim</option><option value="nao">Nao</option></select>
+          {/* 03/12/2026 (usuário): ativar/inativar SÓ pelo botão da lista de Empresas — aqui é só leitura */}
+          <select className={`${INP} bg-slate-100`} value={empresa.ativo ? 'sim' : 'nao'} disabled title="Para ativar/inativar use o botão (ícone de liga/desliga) na lista de Empresas"><option value="sim">Sim</option><option value="nao">Nao</option></select>
         </div>
         <div><label className={LBL}>Nome Fantasia</label><input className={INP} value={form.nomeFantasia} disabled={!podeEditar} onChange={(e) => set('nomeFantasia', e.target.value)} /></div>
         <div>

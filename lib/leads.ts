@@ -238,6 +238,8 @@ export async function getOnboardingBoard(empresaId: string): Promise<OnboardingC
     `SELECT l.* FROM leads l
       WHERE l.em_onboarding = true AND COALESCE(l.onboarding_concluido, false) = false
         AND l.empresa_id = $1
+        -- 03/12/2026 (usuário): empresa inativada pelo botão da lista de Empresas do Obrigô sai do onboarding
+        AND NOT EXISTS (SELECT 1 FROM clientes c WHERE c.lead_id = l.id AND c.situacao = 'inativo')
       ORDER BY COALESCE(l.onboarding_iniciado_em, l.criado_em) DESC`, // mais novas primeiro (à esquerda)
     [empresaId]
   )

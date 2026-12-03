@@ -1,22 +1,14 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
-import { setSituacaoCliente } from '@/lib/clientes'
-import { empresaAtivaId } from '@/lib/tenant'
 
 export const dynamic = 'force-dynamic'
 
-export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
+// 03/12/2026 (usuário: "deixa somente aqui para ativar e inativar"): ativar/inativar cliente é SÓ pelo botão
+// da lista de Empresas do Obrigô (Inativar/Reativar). Esta rota antiga (Cancelar contrato / Reativar das telas
+// de Clientes do ERP) não muda mais a situação. O Obrigô espelha a situação no ERP (nautaBridge).
+export async function PATCH() {
   const session = await getServerSession(authOptions)
   if (!session) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
-  const empresaId = await empresaAtivaId()
-  if (!empresaId) return NextResponse.json({ error: 'Sem empresa ativa' }, { status: 403 })
-
-  const { situacao } = await req.json()
-  if (!situacao) return NextResponse.json({ error: 'situacao faltando' }, { status: 400 })
-  try {
-    return NextResponse.json(await setSituacaoCliente(params.id, situacao, empresaId))
-  } catch (e) {
-    return NextResponse.json({ error: (e as Error).message || 'Erro' }, { status: 400 })
-  }
+  return NextResponse.json({ error: 'Ativar/inativar cliente agora é só pela lista de Empresas do Obrigô (botão Inativar/Reativar).' }, { status: 403 })
 }

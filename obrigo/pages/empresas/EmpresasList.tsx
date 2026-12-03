@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Heart, Search, SlidersHorizontal, Mail, Download, XCircle, Network, Tags as TagsIcon, Printer, Calendar, Plus, MessageCircle, CheckCircle2, Users, ArrowUpDown, RotateCcw, Pencil, Trash2, RefreshCw, LayoutGrid, List as ListIcon, Rocket, Loader2 } from 'lucide-react';
+import { Heart, Search, SlidersHorizontal, Mail, Download, XCircle, Network, Tags as TagsIcon, Printer, Calendar, Plus, MessageCircle, CheckCircle2, Users, ArrowUpDown, RotateCcw, Pencil, Trash2, RefreshCw, LayoutGrid, List as ListIcon, Rocket, Loader2, Power } from 'lucide-react';
 import AtualizarCnpjModal from './AtualizarCnpjModal';
 import { gerarFichaPdf } from '../../lib/fichaPdf';
 import { api, ApiError } from '../../lib/api';
@@ -136,7 +136,7 @@ export default function EmpresasList() {
     if (contabilidade) qs.set('contabilidade', contabilidade);
     if (fase) qs.set('fase', fase);
     if (motivoUrl) { qs.set('motivoId', motivoUrl); qs.set('status', 'todos'); }
-    if (onboardingMode) { qs.set('somenteOnboarding', '1'); qs.set('status', 'todos'); }
+    if (onboardingMode) { qs.set('somenteOnboarding', '1'); qs.set('status', 'ativos'); } // 03/12/2026: inativa sai do onboarding
     else qs.set('semMei', '1'); // MEIs aparecem só no menu MEI
     return qs.toString();
   }
@@ -178,6 +178,40 @@ export default function EmpresasList() {
     finally { setReabrindoId(null); }
   }
 
+  // 03/12/2026 (usuário: "deixa somente aqui para ativar e inativar"): o ÚNICO lugar de ativar/inativar cliente.
+  // Inativar = dispensa as demandas pendentes, encerra as cobranças para frente no ERP, sai do onboarding,
+  // e o robô do PC (situacao_obrigo_crm.py) inativa no CRM da Elliza (painel, envios e robôs param de tratar como cliente).
+  // Reativar desfaz tudo (as demandas dispensadas não voltam).
+  const [situacaoId, setSituacaoId] = useState<string | null>(null);
+  async function mudarSituacao(e: EmpresaLista) {
+    if (e.ativo) {
+      const obs = window.prompt(`INATIVAR ${e.razaoSocial}?
+
+Sai do onboarding, das cobranças para frente, das demandas pendentes e do CRM da Elliza (painel e robôs).
+
+Motivo (opcional):`, '');
+      if (obs === null) return;
+      setSituacaoId(e.id);
+      try {
+        await api.post(`/empresas/${e.id}/inativar-assistido`, { dispensarPendentes: true, observacao: obs.trim() || 'Inativada pela lista de Empresas' });
+        toast('ok', `${e.razaoSocial} inativada. Para ver as inativas: +Filtros › Exibir Inativas.`);
+        setRefresh((r) => r + 1);
+      } catch (err) { toast('erro', err instanceof ApiError ? err.message : 'Erro ao inativar.'); }
+      finally { setSituacaoId(null); }
+    } else {
+      if (!confirm(`REATIVAR ${e.razaoSocial}?
+
+Volta a ser cliente: cobranças, onboarding (se não tinha concluído) e CRM da Elliza.`)) return;
+      setSituacaoId(e.id);
+      try {
+        await api.post(`/empresas/${e.id}/reativar`);
+        toast('ok', `${e.razaoSocial} reativada.`);
+        setRefresh((r) => r + 1);
+      } catch (err) { toast('erro', err instanceof ApiError ? err.message : 'Erro ao reativar.'); }
+      finally { setSituacaoId(null); }
+    }
+  }
+
   async function listadas(): Promise<EmpresaLista[]> {
     const qs = new URLSearchParams({ page: '1', limit: '10000', status });
     if (busca.trim()) qs.set('busca', busca.trim());
@@ -186,7 +220,7 @@ export default function EmpresasList() {
     if (contabilidade) qs.set('contabilidade', contabilidade);
     if (fase) qs.set('fase', fase);
     if (motivoUrl) { qs.set('motivoId', motivoUrl); qs.set('status', 'todos'); }
-    if (onboardingMode) { qs.set('somenteOnboarding', '1'); qs.set('status', 'todos'); }
+    if (onboardingMode) { qs.set('somenteOnboarding', '1'); qs.set('status', 'ativos'); } // 03/12/2026: inativa sai do onboarding
     else qs.set('semMei', '1'); // MEIs aparecem só no menu MEI
     const todas = await api.get<Pagina>(`/empresas?${qs}`);
     return todas.items;
@@ -580,6 +614,7 @@ export default function EmpresasList() {
                       <button title="Imprimir ficha (PDF)" onClick={() => imprimirFicha(e)} disabled={imprimindoId === e.id} className="text-slate-500 hover:opacity-70 disabled:opacity-50">{imprimindoId === e.id ? <Loader2 size={15} className="animate-spin" /> : <Printer size={15} />}</button>
                       {e.nautaLeadId && <button title="Cadastrar Cobrança (copia a mensagem p/ o WhatsApp)" onClick={() => setCobrancaEmp(e)} className="text-status-ok hover:opacity-70"><Receipt size={15} /></button>}
                       {!onboardingMode && e.onboardingConcluido !== false && <button title="Devolver ao Onboarding" onClick={() => reabrirOnboarding(e)} disabled={reabrindoId === e.id} className="text-marca-500 hover:opacity-70 disabled:opacity-50">{reabrindoId === e.id ? <Loader2 size={15} className="animate-spin" /> : <Rocket size={15} />}</button>}
+                      {podeEditar && <button title={e.ativo ? 'Inativar cliente (sai do onboarding, das cobranças e do CRM)' : 'Reativar cliente'} onClick={() => mudarSituacao(e)} disabled={situacaoId === e.id} className={`hover:opacity-70 disabled:opacity-50 ${e.ativo ? 'text-status-danger' : 'text-status-ok'}`}>{situacaoId === e.id ? <Loader2 size={15} className="animate-spin" /> : <Power size={15} />}</button>}
                     </div>
                   </td>
                 </tr>

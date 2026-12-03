@@ -159,7 +159,8 @@ export default function EmpresaForm() {
         <div><label className={LBL}>Razao Social</label><input className={INP} value={f.razaoSocial} onChange={(e) => s('razaoSocial', e.target.value)} /></div>
         <div>
           <div className="flex items-center gap-2"><label className={LBL}>Ativa?</label><CalendarDays size={13} className="text-status-danger" /></div>
-          <select className={INP} value={f.ativo ? 'sim' : 'nao'} onChange={(e) => s('ativo', e.target.value === 'sim')}><option value="sim">Sim</option><option value="nao">Nao</option></select>
+          {/* 03/12/2026 (usuário): empresa nova nasce ativa; inativar só pelo botão da lista de Empresas */}
+          <select className={`${INP} bg-slate-100`} value="sim" disabled title="Para inativar use o botão (ícone de liga/desliga) na lista de Empresas"><option value="sim">Sim</option></select>
         </div>
         <div><label className={LBL}>Nome Fantasia</label><input className={INP} value={f.nomeFantasia} onChange={(e) => s('nomeFantasia', e.target.value)} /></div>
         <div>

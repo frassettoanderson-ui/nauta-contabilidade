@@ -31,7 +31,7 @@ const autorizado = (req: NextRequest) => {
   return !!chave && req.headers.get('x-painel-chave') === chave
 }
 
-// POST { destinatario, empresa?, atendente?, fone?, bot? } → { url }
+// POST { destinatario, empresa?, atendente?, fone?, bot? } → { url_funcionario, url_empregador }
 export async function POST(req: NextRequest) {
   if (!autorizado(req)) return NextResponse.json(null, { status: 401, headers: CORS })
   const body = await req.json().catch(() => ({}))
@@ -40,7 +40,9 @@ export async function POST(req: NextRequest) {
   const empresa = String(body.empresa ?? '').trim().slice(0, 200) || null
   const atendente = String(body.atendente ?? '').trim().slice(0, 100) || 'Painel do WhatsApp'
   const l = await criarAdmissao(destinatario, empresa, atendente, String(body.fone ?? ''), String(body.bot ?? ''))
-  return NextResponse.json({ url: `${baseUrl(req)}/admissao/${l.token}` }, { headers: CORS })
+  // 03/12/2026 (2): dois links — funcionário e empregador
+  const b = baseUrl(req)
+  return NextResponse.json({ url: `${b}/admissao/${l.token}`, url_funcionario: `${b}/admissao/${l.token}`, url_empregador: `${b}/admissao/${l.tokEmp}` }, { headers: CORS })
 }
 
 // GET ?fone=55...  ou  ?desde=ISO → fichas preenchidas (com o link de visualizar/imprimir)

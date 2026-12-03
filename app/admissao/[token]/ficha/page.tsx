@@ -133,12 +133,13 @@ export default async function FichaImpressaPage({ params }: { params: { token: s
 
             <Secao n={5} titulo="Reservado à empresa"><Grade itens={g(ADM_RESERVADO)} /></Secao>
 
-            {/* 03/12/2026 (usuário): só o empregador assina (Autentique, código por SMS) */}
+            {/* 03/12/2026 (2) (usuário): só o EMPREGADO assina a dele (sem Autentique por enquanto: declaração com data/hora) */}
             <div style={{ display: 'flex', justifyContent: 'center', marginTop: 56, breakInside: 'avoid' }}>
               <div style={{ width: '55%', textAlign: 'center' }}>
-                <div style={{ borderTop: `1px solid ${MARINHO}`, paddingTop: 6, fontSize: 12, fontWeight: 700, color: MARINHO }}>{String(d.adm_resp_nome ?? '') || ' '}</div>
-                <div style={{ fontSize: 10, color: CINZA, textTransform: 'uppercase', letterSpacing: 0.5 }}>Empregador{d.adm_empresa ? ` — ${String(d.adm_empresa)}` : ''}</div>
-                {!!d._assinatura && <div style={{ fontSize: 10, color: CINZA, marginTop: 4 }}>Assinatura eletrônica pela Autentique (código por SMS)</div>}
+                <div style={{ borderTop: `1px solid ${MARINHO}`, paddingTop: 6, fontSize: 12, fontWeight: 700, color: MARINHO }}>{String(d.adm_nome ?? '') || ' '}</div>
+                <div style={{ fontSize: 10, color: CINZA, textTransform: 'uppercase', letterSpacing: 0.5 }}>Empregado</div>
+                {d.adm_declaracao === true && !!d.func_em && <div style={{ fontSize: 10, color: CINZA, marginTop: 4 }}>
+                  Declaração de veracidade aceita eletronicamente em {new Date(String(d.func_em)).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })}</div>}
               </div>
             </div>
           </div>

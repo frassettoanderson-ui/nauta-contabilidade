@@ -6,7 +6,7 @@ import { ptBR } from 'date-fns/locale'
 import { Loader2, Search, Link2, Plus, Copy, Check, Eye, Trash2, X } from 'lucide-react'
 import LinkAvulsoModal from '@/components/sistema/LinkAvulsoModal'
 import { CLI_FIELDS, EMP_FIELDS, SOCIO_FIELDS, type Field } from '@/lib/cadastro'
-import { NEC_ADMISSAO, ADM_EMPRESA, ADM_FUNCIONARIO, ADM_PERGUNTAS, ADM_RESERVADO, ADM_RESP, ADM_FILHO, type CampoAdm } from '@/lib/admissao-campos'
+import { NEC_ADMISSAO, ADM_EMPRESA, ADM_FUNCIONARIO, ADM_PERGUNTAS, ADM_RESERVADO, ADM_FILHO, type CampoAdm } from '@/lib/admissao-campos'
 // 03/12/2026: Ficha admissional (botão do painel do WhatsApp) — mesmos links, campos próprios
 const fAdm = (cs: CampoAdm[]): Field[] => cs.map(c => [c.k, c.label] as Field)
 
@@ -185,7 +185,7 @@ function DadosModal({ id, onClose }: { id: string; onClose: () => void }) {
               {((d.adm_filhos as Row[]) ?? []).map((f, i) => <Bloco key={i} titulo={`Filho(a) ${i + 1}`} campos={fAdm(ADM_FILHO)} dados={f} />)}
               <Bloco titulo="Outras informações" campos={fAdm(ADM_PERGUNTAS)} dados={d} />
               <Bloco titulo="Reservado à empresa" campos={fAdm(ADM_RESERVADO)} dados={d} />
-              <Bloco titulo="Assinatura (empregador)" campos={fAdm(ADM_RESP)} dados={d} extra={[['Link de assinatura', (d._assinatura as Row | undefined)?.link]]} />
+              <Bloco titulo="Envios" campos={[]} dados={{}} extra={[['Funcionário enviou', d.func_em ? dataHora(d.func_em) : 'ainda não'], ['Declaração do funcionário', d.adm_declaracao ? 'aceita' : '—'], ['Empregador enviou', d.emp_em ? dataHora(d.emp_em) : 'ainda não']]} />
             </> : <>
             <Bloco titulo="Dados do responsável" campos={CLI_FIELDS} dados={d} />
             <Bloco titulo="Dados da empresa" campos={EMP_FIELDS} dados={d} extra={[['Usa gás GLP?', d.emp_usa_glp]]} />

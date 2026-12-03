@@ -3,8 +3,8 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import Image from 'next/image'
-import { Loader2, Check, Plus, Trash2, Copy, PenLine } from 'lucide-react'
-import { ADM_EMPRESA, ADM_FUNCIONARIO, ADM_PERGUNTAS, ADM_RESERVADO, ADM_RESP, ADM_FILHO, MAX_FILHOS, type CampoAdm } from '@/lib/admissao-campos'
+import { Loader2, Check, Plus, Trash2 } from 'lucide-react'
+import { ADM_EMPRESA, ADM_FUNCIONARIO, ADM_PERGUNTAS, ADM_RESERVADO, ADM_FILHO, MAX_FILHOS, type CampoAdm } from '@/lib/admissao-campos'
 
 // 03/12/2026 (usuário): Ficha Admissional (FORMULÁRIO DE ADMISSÃO.docx) para o cliente preencher, com a cara da Nauta.
 // Visual igual à ficha de cadastro (components/cadastro/FichaPublica): fundo claro, cartões brancos, marinho e laranja.
@@ -68,26 +68,21 @@ function Campo({ c, valor, onChange, onBlur }: { c: CampoAdm; valor: string; onC
   )
 }
 
-// 03/12/2026 (usuário): "mandamos para o empregador, ele manda para o funcionário, que preenche e devolve; o empregador preenche
-// a parte dele" + assinatura só do empregador, pela Autentique (código por SMS). Mesmo link, 2 etapas:
-//   etapa ''            → funcionário: dados pessoais, filhos e perguntas → "Enviar ao empregador"
-//   etapa 'funcionario' → empregador: confere, preenche empresa/reservado/quem assina → "Concluir e assinar" (Autentique)
-const dataBr = (v?: string) => /^\d{4}-\d{2}-\d{2}$/.test(v ?? '') ? v!.split('-').reverse().join('/') : (v ?? '')
-
+// 03/12/2026 (2) (usuário): "ao clicar para enviar, sejam gerados dois links, um para o empregado e outro para o empregador;
+// o do empregador não precisa assinar; o empregado precisa assinar o dele" (sem Autentique por enquanto — o funcionário
+// confirma pela declaração). Cada link mostra só a parte de quem recebeu; com as duas partes, a ficha fica completa.
 export default function FichaAdmissaoPage() {
   const { token } = useParams<{ token: string }>()
   const [loading, setLoading] = useState(true)
   const [erro, setErro] = useState('')
   const [d, setD] = useState<Dados>({})
   const [filhos, setFilhos] = useState<Filho[]>([{}])
-  const [etapa, setEtapa] = useState('')
+  const [papel, setPapel] = useState<'funcionario' | 'empregador'>('funcionario')
+  const [feito, setFeito] = useState(false)
   const [concluida, setConcluida] = useState(false)
-  const [assinar, setAssinar] = useState<string | null>(null)
+  const [declaro, setDeclaro] = useState(false)
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
-  const [fim, setFim] = useState<'' | 'funcionario' | 'empregador'>('')
-  const [aviso, setAviso] = useState('')
-  const [copiado, setCopiado] = useState(false)
 
   useEffect(() => {
     fetch(`/api/admissao/${token}`).then(async r => {
@@ -96,7 +91,9 @@ export default function FichaAdmissaoPage() {
       const dados = (j.dados ?? {}) as Record<string, unknown>
       const base: Dados = {}
       for (const [k, v] of Object.entries(dados)) if (typeof v === 'string') base[k] = v
-      setD(base); setEtapa(String(j.etapa ?? '')); setConcluida(!!j.preenchido); setAssinar(j.assinar ?? null)
+      setD(base)
+      const p = j.papel === 'empregador' ? 'empregador' : 'funcionario'
+      setPapel(p); setConcluida(!!j.concluida); setFeito(p === 'empregador' ? !!j.emp_ok : !!j.func_ok)
       if (Array.isArray(dados.adm_filhos) && dados.adm_filhos.length) setFilhos(dados.adm_filhos as Filho[])
     }).catch(() => setErro('Não foi possível abrir a ficha. Tente de novo em instantes.')).finally(() => setLoading(false))
   }, [token])
@@ -111,54 +108,31 @@ export default function FichaAdmissaoPage() {
     } catch { /* sem CEP automático */ }
   }
 
-  async function enviar(qual: 'funcionario' | 'empregador') {
+  async function enviar() {
     setMsg(''); setSaving(true)
     try {
-      const corpo = qual === 'funcionario' ? { ...d, adm_filhos: filhos, etapa: qual } : { ...d, etapa: qual }
+      const corpo = papel === 'funcionario' ? { ...d, adm_filhos: filhos, adm_declaracao: declaro } : { ...d }
       const r = await fetch(`/api/admissao/${token}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) })
       const j = await r.json().catch(() => ({}))
-      if (!r.ok) { setMsg(j.error || 'Não foi possível enviar. Confira os campos.'); if (j.assinar) setAssinar(j.assinar); return }
-      window.scrollTo({ top: 0 })
-      if (qual === 'empregador' && j.assinar) { window.location.href = j.assinar; return }
-      if (j.aviso) setAviso(j.aviso)
-      setFim(qual)
+      if (!r.ok) { setMsg(j.error || 'Não foi possível enviar. Confira os campos.'); return }
+      window.scrollTo({ top: 0 }); setConcluida(!!j.concluida); setFeito(true)
     } catch { setMsg('Sem conexão. Tente de novo.') } finally { setSaving(false) }
   }
 
-  const copiar = async () => { try { await navigator.clipboard.writeText(window.location.href); setCopiado(true); setTimeout(() => setCopiado(false), 2000) } catch { /* sem cópia */ } }
-
   if (loading) return <Pagina><div className="flex items-center justify-center min-h-screen"><Loader2 className="animate-spin" style={{ color: LARANJA }} /></div></Pagina>
   if (erro) return <Pagina><div className="flex items-center justify-center min-h-screen px-4"><p className="text-sm text-center" style={{ color: MARINHO }}>{erro}</p></div></Pagina>
-
-  const Cartao = ({ titulo, children }: { titulo: string; children: React.ReactNode }) => (
+  if (feito || concluida) return (
     <Pagina><div className="flex items-center justify-center min-h-screen px-4">
       <div className="bg-white rounded-xl p-8 text-center max-w-md" style={{ border: '1px solid #e2e8f0' }}>
         <div className="w-14 h-14 rounded-full mx-auto mb-4 flex items-center justify-center" style={{ background: '#dcfce7' }}><Check style={{ color: '#16a34a' }} /></div>
-        <h1 className="text-lg font-bold mb-2" style={{ color: MARINHO }}>{titulo}</h1>
-        {children}
+        <h1 className="text-lg font-bold mb-2" style={{ color: MARINHO }}>{concluida ? 'Ficha admissional completa!' : 'Sua parte foi enviada!'}</h1>
+        <p className="text-sm" style={{ color: '#64748b' }}>
+          {concluida ? 'A Nauta Contabilidade recebeu a ficha completa e já vai cuidar do registro.'
+            : papel === 'funcionario' ? 'Obrigado! Agora falta o empregador preencher a parte da empresa no link dele.'
+              : 'Obrigado! Agora falta o funcionário preencher os dados dele no link do funcionário.'}
+        </p>
       </div>
     </div></Pagina>
-  )
-  const BotaoAssinar = ({ link }: { link: string }) => (
-    <a href={link} className="mt-4 inline-flex items-center gap-2 h-11 px-6 rounded-xl font-bold" style={{ background: LARANJA, color: '#fff' }}><PenLine size={16} /> Assinar a ficha</a>
-  )
-
-  // fim da etapa do funcionário: devolver o link ao empregador
-  if (fim === 'funcionario') return (
-    <Cartao titulo="Pronto! Seus dados foram enviados.">
-      <p className="text-sm" style={{ color: '#64748b' }}>Agora <b>devolva este mesmo link ao seu empregador</b> para ele completar a parte da empresa e assinar.</p>
-      <button onClick={copiar} className="mt-4 inline-flex items-center gap-2 h-10 px-4 rounded-lg text-sm font-bold" style={{ background: MARINHO, color: '#fff' }}>
-        {copiado ? <Check size={15} /> : <Copy size={15} />} {copiado ? 'Link copiado' : 'Copiar o link'}
-      </button>
-    </Cartao>
-  )
-  if (fim === 'empregador' || concluida) return (
-    <Cartao titulo={assinar ? 'Ficha concluída — falta assinar' : 'Ficha concluída'}>
-      <p className="text-sm" style={{ color: '#64748b' }}>
-        {assinar ? 'Clique abaixo para assinar. Você vai receber um código por SMS no celular informado.' : (aviso || 'A Nauta Contabilidade recebeu a ficha admissional e já vai cuidar do registro.')}
-      </p>
-      {assinar && <BotaoAssinar link={assinar} />}
-    </Cartao>
   )
 
   const grade = (cs: CampoAdm[], onBlurCep?: boolean) => (
@@ -166,14 +140,7 @@ export default function FichaAdmissaoPage() {
       {cs.map(c => <Campo key={c.k} c={c} valor={d[c.k] ?? ''} onChange={v => set(c.k, v)} onBlur={onBlurCep && c.tipo === 'cep' ? buscarCep : undefined} />)}
     </div>
   )
-  const BOTAO = (texto: string, qual: 'funcionario' | 'empregador') => (
-    <button onClick={() => enviar(qual)} disabled={saving}
-      className="w-full h-12 font-bold rounded-xl flex items-center justify-center gap-2 disabled:opacity-60 mt-2 transition hover:brightness-95"
-      style={{ background: LARANJA, color: '#fff', boxShadow: '0 4px 12px rgba(244,121,32,0.35)' }}>
-      {saving ? <Loader2 size={18} className="animate-spin" /> : texto}
-    </button>
-  )
-  const empregador = etapa === 'funcionario'
+  const func = papel === 'funcionario'
 
   return (
     <Pagina>
@@ -181,19 +148,15 @@ export default function FichaAdmissaoPage() {
         <div className="max-w-2xl mx-auto flex flex-col items-center">
           <Image src="/logo-branca.png" alt="Nauta" width={150} height={45} className="h-10 w-auto object-contain mb-3" priority />
           <h1 className="text-xl font-bold text-center" style={{ color: '#fff' }}>Ficha admissional</h1>
-          <div className="flex items-center gap-2 mt-3 text-xs font-bold">
-            <span className="rounded-full px-3 py-1" style={empregador ? { background: 'rgba(255,255,255,.12)', color: '#aebed6' } : { background: LARANJA, color: '#fff' }}>1. Funcionário</span>
-            <span style={{ color: '#aebed6' }}>→</span>
-            <span className="rounded-full px-3 py-1" style={empregador ? { background: LARANJA, color: '#fff' } : { background: 'rgba(255,255,255,.12)', color: '#aebed6' }}>2. Empregador assina</span>
-          </div>
+          <span className="mt-3 rounded-full px-4 py-1 text-sm font-semibold" style={{ background: LARANJA, color: '#fff' }}>{func ? 'Parte do funcionário' : 'Parte do empregador'}</span>
           <p className="text-sm text-center mt-3" style={{ color: '#aebed6' }}>
-            {empregador ? 'O funcionário já preencheu os dados dele. Confira, complete a parte da empresa e assine.' : 'Empregador: encaminhe este link ao funcionário. Funcionário: preencha seus dados e devolva o link ao empregador.'}
+            {func ? 'Preencha seus dados. Leva poucos minutos.' : 'Preencha os dados da empresa e da contratação. O funcionário preenche os dados dele em outro link.'}
           </p>
         </div>
       </div>
       <div className="max-w-2xl mx-auto px-4 -mt-10 pb-10">
-        {!empregador ? <>
-          <Secao titulo="Seus dados (funcionário)">{grade(ADM_FUNCIONARIO, true)}</Secao>
+        {func ? <>
+          <Secao titulo="Seus dados">{grade(ADM_FUNCIONARIO, true)}</Secao>
           <Secao titulo="Filhos menores" subtitulo="Filhos menores de 14 anos (salário-família) e dependentes.">
             <div className="grid sm:grid-cols-2 gap-3">
               <Campo c={{ k: 'adm_filhos_menores', label: 'Possui filhos menores?', tipo: 'simnao', obrig: true }} valor={d.adm_filhos_menores ?? ''} onChange={v => set('adm_filhos_menores', v)} />
@@ -214,33 +177,22 @@ export default function FichaAdmissaoPage() {
             </>}
           </Secao>
           <Secao titulo="Outras informações">{grade(ADM_PERGUNTAS)}</Secao>
-          {msg && <p className="text-sm mb-3 rounded-lg p-3" style={{ background: '#fef2f2', color: '#b91c1c', border: '1px solid #fecaca' }}>{msg}</p>}
-          {BOTAO('Enviar ao empregador', 'funcionario')}
-        </> : <>
-          <Secao titulo="Dados do funcionário" subtitulo="Preenchidos pelo funcionário — confira.">
-            <div className="grid sm:grid-cols-2 gap-x-4 gap-y-2 text-sm">
-              {ADM_FUNCIONARIO.map(c => (
-                <div key={c.k} className={c.largo ? 'sm:col-span-2' : ''}>
-                  <span className="block text-[10px] font-bold uppercase" style={{ color: '#64748b' }}>{c.label}</span>
-                  <span className="font-semibold" style={{ color: '#0f172a' }}>{(c.tipo === 'data' ? dataBr(d[c.k]) : d[c.k]) || '—'}</span>
-                </div>
-              ))}
-              <div className="sm:col-span-2"><span className="block text-[10px] font-bold uppercase" style={{ color: '#64748b' }}>Filhos menores</span>
-                <span className="font-semibold">{d.adm_filhos_menores || '—'}{d.adm_filhos_menores === 'Sim' ? ` (${filhos.filter(f => f.nome).length})` : ''}</span></div>
-              {ADM_PERGUNTAS.map(c => (
-                <div key={c.k} className="sm:col-span-2 flex justify-between border-t pt-1" style={{ borderColor: '#eef2f7' }}>
-                  <span style={{ color: '#475569' }}>{c.label}</span><b>{d[c.k] || '—'}</b>
-                </div>
-              ))}
-            </div>
+          <Secao titulo="Confirmação">
+            <label className="flex items-start gap-3 text-sm cursor-pointer" style={{ color: '#1e293b' }}>
+              <input type="checkbox" checked={declaro} onChange={e => setDeclaro(e.target.checked)} className="mt-1 w-4 h-4" style={{ accentColor: LARANJA }} />
+              <span>Declaro que as informações acima são verdadeiras e autorizo o seu uso para o meu registro como empregado.</span>
+            </label>
           </Secao>
+        </> : <>
           <Secao titulo="Empregador">{grade(ADM_EMPRESA)}</Secao>
-          <Secao titulo="Reservado à empresa">{grade(ADM_RESERVADO)}</Secao>
-          <Secao titulo="Assinatura" subtitulo="Só o empregador assina. Depois de concluir, você vai para a assinatura e recebe um código por SMS no celular abaixo.">{grade(ADM_RESP)}</Secao>
-          {msg && <p className="text-sm mb-3 rounded-lg p-3" style={{ background: '#fef2f2', color: '#b91c1c', border: '1px solid #fecaca' }}>{msg}</p>}
-          {assinar && <div className="text-center mb-2"><BotaoAssinar link={assinar} /></div>}
-          {BOTAO('Concluir e assinar', 'empregador')}
+          <Secao titulo="Dados da contratação">{grade(ADM_RESERVADO)}</Secao>
         </>}
+        {msg && <p className="text-sm mb-3 rounded-lg p-3" style={{ background: '#fef2f2', color: '#b91c1c', border: '1px solid #fecaca' }}>{msg}</p>}
+        <button onClick={enviar} disabled={saving}
+          className="w-full h-12 font-bold rounded-xl flex items-center justify-center gap-2 disabled:opacity-60 mt-2 transition hover:brightness-95"
+          style={{ background: LARANJA, color: '#fff', boxShadow: '0 4px 12px rgba(244,121,32,0.35)' }}>
+          {saving ? <Loader2 size={18} className="animate-spin" /> : 'Enviar'}
+        </button>
         <p className="text-[11px] text-center mt-4" style={{ color: '#94a3b8' }}>Nauta Contabilidade · seus dados ficam protegidos e são usados só para o registro do funcionário.</p>
       </div>
     </Pagina>

@@ -63,6 +63,7 @@ export const ADM_RESP: CampoAdm[] = [
   { k: 'adm_resp_celular', label: 'Celular (recebe o código da assinatura por SMS)', tipo: 'fone', obrig: true },
 ]
 export const ADM_ETAPA1 = [...ADM_FUNCIONARIO, ...ADM_PERGUNTAS]           // funcionário
-export const ADM_ETAPA2 = [...ADM_EMPRESA, ...ADM_RESERVADO, ...ADM_RESP]  // empregador
-export const ADM_TODOS = [...ADM_EMPRESA, ...ADM_FUNCIONARIO, ...ADM_PERGUNTAS, ...ADM_RESERVADO, ...ADM_RESP]
+// 03/12/2026 (2): dois links (funcionário e empregador), sem Autentique — o empregador não assina; ADM_RESP fica sem uso
+export const ADM_ETAPA2 = [...ADM_EMPRESA, ...ADM_RESERVADO]  // empregador
+export const ADM_TODOS = [...ADM_EMPRESA, ...ADM_FUNCIONARIO, ...ADM_PERGUNTAS, ...ADM_RESERVADO]
 export const MAX_FILHOS = 6

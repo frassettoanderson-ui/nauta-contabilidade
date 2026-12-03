@@ -40,7 +40,10 @@ export default function GuiasAprovar() {
   const ocupadoRef = useRef(false);
   // 25/11/2026 (usuário): campo para escolher o TIPO (obrigação) e a competência antes de aprovar
   const [tipos, setTipos] = useState<string[]>([]);
-  const [edit, setEdit] = useState<Record<string, { tipo: string; comp: string }>>({});
+  const [edit, setEdit] = useState<Record<string, { tipo: string; comp: string; outro?: string }>>({});
+  // 03/12/2026 (usuário): tipo OUTRO → campo para escrever o tipo (só letra MAIÚSCULA)
+  const OUTRO = 'OUTRO';
+  const soMaiusculas = (t: string) => t.toUpperCase().replace(/[^A-ZÀ-Ý0-9 º°ª./-]/g, '').replace(/\s{2,}/g, ' ');
   useEffect(() => { api.get<string[]>('/envios-documentos/tipos').then(setTipos).catch(() => undefined); }, []);
   const valor = (e: Envio) => edit[e.id] ?? { tipo: e.obrigacaoNome, comp: `${e.competenciaAno}-${String(e.competenciaMes).padStart(2, '0')}` };
   const aClassificar = (e: Envio) => !valor(e).tipo || valor(e).tipo === 'A CLASSIFICAR';
@@ -60,8 +63,11 @@ export default function GuiasAprovar() {
       else if (tipo === 'aprovar') {
         const v = valor(e);
         if (!v.tipo || v.tipo === 'A CLASSIFICAR') { toast('erro', 'Escolha o tipo do documento antes de aprovar.'); return; }
+        if (v.tipo === OUTRO && !(v.outro ?? '').trim()) { toast('erro', 'Escreva o tipo do documento (campo ao lado de OUTRO).'); return; }
         const [ano, mes] = v.comp.split('-').map(Number);
-        await api.post(`/envios-documentos/${e.id}/decidir`, { acao: 'aprovar', obrigacaoNome: v.tipo, competenciaAno: ano, competenciaMes: mes });
+        await api.post(`/envios-documentos/${e.id}/decidir`, v.tipo === OUTRO
+          ? { acao: 'aprovar', tipoOutro: (v.outro ?? '').trim(), competenciaAno: ano, competenciaMes: mes }
+          : { acao: 'aprovar', obrigacaoNome: v.tipo, competenciaAno: ano, competenciaMes: mes });
       } else await api.post(`/envios-documentos/${e.id}/decidir`, { acao: tipo });
       toast('ok', tipo === 'aprovar' ? 'Aceito: baixa feita e envio a caminho do cliente.' : tipo === 'recusar' ? 'Não será enviado.' : 'Vou tentar enviar de novo.');
     } catch (err) { toast('erro', erroMsg(err)); }
@@ -127,8 +133,14 @@ export default function GuiasAprovar() {
                     {aClassificar(e) && <option value="A CLASSIFICAR">⚠️ escolha o tipo…</option>}
                     {!tipos.includes(e.obrigacaoNome) && e.obrigacaoNome !== 'A CLASSIFICAR' && <option value={e.obrigacaoNome}>{e.obrigacaoNome}</option>}
                     {tipos.map((t) => <option key={t} value={t}>{t}</option>)}
+                    <option value={OUTRO}>OUTRO (escrever o tipo)</option>
                   </select>
                 </label>
+                {valor(e).tipo === OUTRO && (
+                  <input autoFocus value={valor(e).outro ?? ''} placeholder="ESCREVA O TIPO" maxLength={80}
+                    onChange={(ev) => setEdit((m) => ({ ...m, [e.id]: { ...valor(e), outro: soMaiusculas(ev.target.value) } }))}
+                    className="w-56 rounded border border-amber-400 bg-amber-50 px-1.5 py-0.5 text-[12px] font-semibold uppercase text-slate-800" />
+                )}
                 <label className="flex items-center gap-1">Competência:
                   <input type="month" value={valor(e).comp} onChange={(ev) => setEdit((m) => ({ ...m, [e.id]: { ...valor(e), comp: ev.target.value } }))}
                     className="rounded border border-slate-300 px-1.5 py-0.5 text-[12px] text-slate-700" />

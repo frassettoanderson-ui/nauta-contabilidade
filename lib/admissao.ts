@@ -64,7 +64,7 @@ export async function listarAdmissoes(fone: string, desde: string) {
       WHERE necessidade = $1 AND preenchido_em IS NOT NULL
         AND ($2 = '' OR observacao ~ ('fone=\\d*' || $2))
         AND ($3 = '' OR atualizado_em >= $3::timestamptz)
-      ORDER BY preenchido_em DESC LIMIT 50`, [NEC_ADMISSAO, f, desde])
+      ORDER BY preenchido_em DESC LIMIT 500`, [NEC_ADMISSAO, f, desde])
   return r.rows.map(x => {
     const o = String(x.observacao ?? '')
     return { ...x, fone: (o.match(/fone=(\d+)/) ?? [])[1] ?? '', bot: (o.match(/bot=([\w-]+)/) ?? [])[1] ?? '' }

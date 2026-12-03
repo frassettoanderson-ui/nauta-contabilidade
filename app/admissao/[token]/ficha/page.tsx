@@ -29,7 +29,16 @@ function Secao({ n, titulo, children }: { n: number; titulo: string; children: R
   )
 }
 
-function Grade({ itens }: { itens: [string, string, boolean?][] }) {
+function Grade({ itens: entrada }: { itens: [string, string, boolean?][] }) {
+  // campo que ficaria sozinho na linha (antes de um largo ou no fim) ocupa a linha toda — sem buraco na grade
+  let col = 0
+  const itens = entrada.map((it, i) => {
+    if (it[2]) { col = 0; return it }
+    const proxLargo = i === entrada.length - 1 || !!entrada[i + 1][2]
+    if (col === 0 && proxLargo) return [it[0], it[1], true] as [string, string, boolean]
+    col = col === 0 ? 1 : 0
+    return it
+  })
   return (
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', border: `1px solid ${BORDA}`, borderRadius: 8, overflow: 'hidden' }}>
       {itens.map(([l, v, largo], i) => (

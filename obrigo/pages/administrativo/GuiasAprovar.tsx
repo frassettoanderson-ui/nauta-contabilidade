@@ -5,7 +5,7 @@
 // 25/11/2026: o que o robô não reconhecer chega aqui como "A CLASSIFICAR" — escolha o tipo no campo e aprove (sem Revisão).
 // 02/12/2026: o commit do aviso de guia vencida (26/11) apagou sem querer o campo de tipo/competência — devolvido, com o aviso mantido.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, FileText, Loader2, RefreshCw, RotateCw, X } from 'lucide-react';
+import { Check, Eye, Loader2, RefreshCw, RotateCw, Search, X } from 'lucide-react';
 import { api, BASE, getAccessToken } from '../../lib/api';
 import { useToast } from '../../components/ui';
 import { erroMsg } from '../societario/modais';
@@ -97,7 +97,6 @@ Segue o documento. Qualquer dúvida, estamos à disposição.`;
   // 04/12/2026 (usuário: "não apareceu o do Marcos" / "2 com problema no envio"): com problema (erro, sem telefone) ou
   // aguardando envio ficam SEMPRE no topo, mesmo sendo antigos; depois os últimos 60 decididos
   const ehProblema = (e: Envio) => e.status === 'ERRO' || e.status === 'SEM_TELEFONE' || e.status === 'AGUARDANDO_ENVIO';
-  const resto = [...itens.filter(ehProblema), ...itens.filter((e) => e.status !== 'AGUARDANDO_APROVACAO' && !ehProblema(e)).slice(0, 60)];
   const problemas = (dados?.contagem.ERRO ?? 0) + (dados?.contagem.SEM_TELEFONE ?? 0);
   const aguardandoEnvio = dados?.contagem.AGUARDANDO_ENVIO ?? 0;
 
@@ -177,51 +176,122 @@ Segue o documento. Qualquer dúvida, estamos à disposição.`;
             </div>
           </div>
           <div className="mt-2">
-            <button onClick={() => abrir(e)} className="flex items-center gap-1.5 rounded border border-slate-300 bg-white px-2.5 py-1 text-slate-700 hover:bg-slate-50">
-              <FileText size={13} className="text-marca-500" /> {e.arquivoNome}
+            {/* 04/12/2026 (usuário): "quero visualizar o documento antes de entregar" */}
+            <button onClick={() => abrir(e)} className="flex items-center gap-1.5 rounded border border-marca-300 bg-marca-50 px-2.5 py-1 font-medium text-marca-700 hover:bg-marca-100">
+              <Eye size={13} /> Ver documento <span className="font-normal text-slate-500">· {e.arquivoNome}</span>
             </button>
           </div>
         </div>
       ))}
 
-      <div className="rounded border border-slate-200 bg-white">
-        <div className="border-b border-slate-200 px-4 py-3">
-          <h3 className="font-semibold text-slate-800">Já decididos</h3>
-          <p className="text-slate-500">Os últimos 60: enviados, aguardando envio, com problema ou não enviados.</p>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px]">
-            <thead><tr className="border-b border-slate-200 bg-slate-50 text-left text-[12px] font-semibold text-marca-600">
-              <th className="px-4 py-2">Empresa</th><th className="px-4 py-2">Documento</th><th className="px-4 py-2">Situação</th><th className="px-4 py-2">Quando</th><th className="px-4 py-2"></th>
-            </tr></thead>
-            <tbody className="divide-y divide-slate-100">
-              {!dados ? <tr><td colSpan={5} className="px-4 py-6 text-center text-slate-400">{erro ? '—' : 'Carregando…'}</td></tr>
-                : resto.length === 0 ? <tr><td colSpan={5} className="px-4 py-6 text-center text-slate-400">Nada decidido ainda.</td></tr>
-                : resto.map((e) => (
-                  <tr key={e.id}>
-                    <td className="px-4 py-2 text-slate-700">{nomeEmp(e)}</td>
-                    <td className="px-4 py-2 text-slate-600">
-                      <button onClick={() => abrir(e)} className="text-left hover:underline">{e.obrigacaoNome} · {comp(e)}</button>
-                    </td>
-                    <td className="px-4 py-2">
-                      <span className={`${BADGE} ${ROTULO[e.status][1]}`}>{ROTULO[e.status][0]}</span>
-                      {(e.status === 'ERRO' || e.status === 'SEM_TELEFONE' || (e.status === 'AGUARDANDO_ENVIO' && e.erro)) && <div className="mt-0.5 text-[11px] text-slate-500">{e.erro}</div>}
-                      {e.status === 'ENVIADO' && e.fones.length > 0 && <div className="mt-0.5 text-[11px] text-slate-500">para {e.fones.join(', ')}</div>}
-                      {e.status === 'ENVIADO' && e.erro && <div className="mt-0.5 text-[11px] font-semibold text-amber-700">{e.erro}</div>}
-                      {e.status === 'RECUSADO' && e.motivoRecusa && <div className="mt-0.5 text-[11px] text-slate-500">{e.motivoRecusa}</div>}
-                    </td>
-                    <td className="px-4 py-2 text-slate-500">{quando(e.enviadoEm || e.aprovadoEm || e.createdAt)}</td>
-                    <td className="px-4 py-2 text-right">
-                      {(e.status === 'ERRO' || e.status === 'SEM_TELEFONE' || e.status === 'AGUARDANDO_ENVIO') && (
-                        <button onClick={() => acao(e, 'reenviar')} disabled={!!ocupado} className="inline-flex items-center gap-1 rounded border border-slate-300 px-2 py-1 text-[12px] text-slate-600 hover:bg-slate-50 disabled:opacity-50"><RotateCw size={12} /> Tentar agora</button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
+      <Historico problemas={itens.filter(ehProblema)} abrir={abrir} reenviar={(e) => acao(e, 'reenviar')} ocupado={ocupado} atualizar={dados} />
+    </div>
+  );
+}
+
+// 04/12/2026 (usuário): "quero visualizar o documento antes de entregar, e também depois; preciso de uma confirmação de
+// leitura nessa página, e filtro para quando eu precisar encontrar algo que foi entregue, não se limitando só aos 60".
+// Histórico paginado no servidor (/envios-documentos/historico) + leitura pelo WhatsApp (/envios-documentos/leitura).
+type Leitura = Record<string, Record<string, string>>;
+const LEIT: Record<string, [string, string, string]> = {
+  lido: ['✓✓ Lido', 'text-sky-600', 'O cliente abriu a mensagem no WhatsApp'],
+  entregue: ['✓✓ Entregue', 'text-slate-600', 'Chegou no celular do cliente, ainda não foi aberto'],
+  enviado: ['✓ Enviado', 'text-slate-400', 'Saiu do WhatsApp do escritório, ainda não chegou no celular'],
+  falhou: ['✗ Falhou', 'text-red-600', 'O WhatsApp marcou erro nesta mensagem'],
+  nao_achado: ['— sem confirmação', 'text-slate-400', 'Não achei a mensagem no WhatsApp do escritório (enviado por outro número ou antes do histórico)'],
+};
+const FILTROS: [string, string][] = [['', 'Todas as situações'], ['ENVIADO', 'Enviados'], ['AGUARDANDO_ENVIO', 'Aguardando envio'], ['ERRO,SEM_TELEFONE', 'Com problema'], ['RECUSADO', 'Não enviados']];
+
+function Historico({ problemas, abrir, reenviar, ocupado, atualizar }: {
+  problemas: Envio[]; abrir: (e: Envio) => void; reenviar: (e: Envio) => void; ocupado: string | null; atualizar: unknown;
+}) {
+  const [busca, setBusca] = useState(''); const [buscaFeita, setBuscaFeita] = useState('');
+  const [status, setStatus] = useState(''); const [de, setDe] = useState(''); const [ate, setAte] = useState('');
+  const [pagina, setPagina] = useState(1);
+  const [res, setRes] = useState<{ itens: Envio[]; total: number; porPagina: number } | null>(null);
+  const [carregando, setCarregando] = useState(false);
+  const [leitura, setLeitura] = useState<Leitura>({});
+  const filtrando = !!(buscaFeita || status || de || ate);
+
+  useEffect(() => { const t = setTimeout(() => { setBuscaFeita(busca.trim()); setPagina(1); }, 400); return () => clearTimeout(t); }, [busca]);
+  useEffect(() => {
+    let vivo = true; setCarregando(true);
+    const qs = new URLSearchParams({ pagina: String(pagina), porPagina: '50' });
+    if (buscaFeita) qs.set('busca', buscaFeita); if (status) qs.set('status', status); if (de) qs.set('de', de); if (ate) qs.set('ate', ate);
+    api.get<{ itens: Envio[]; total: number; porPagina: number }>(`/envios-documentos/historico?${qs}`)
+      .then((r) => { if (!vivo) return; setRes(r);
+        const ids = r.itens.filter((e) => e.status === 'ENVIADO').map((e) => e.id);
+        if (ids.length) api.post<Leitura>('/envios-documentos/leitura', { ids }).then((l) => vivo && setLeitura((m) => ({ ...m, ...l }))).catch(() => undefined);
+      })
+      .catch(() => undefined).finally(() => vivo && setCarregando(false));
+    return () => { vivo = false; };
+  }, [buscaFeita, status, de, ate, pagina, atualizar]);
+
+  const lista = res?.itens ?? [];
+  // sem filtro, na 1ª página: os com problema ficam no topo (mesmo antigos)
+  const linhas = !filtrando && pagina === 1 ? [...problemas, ...lista.filter((e) => !problemas.some((p) => p.id === e.id))] : lista;
+  const paginas = res ? Math.max(1, Math.ceil(res.total / res.porPagina)) : 1;
+  const INP = 'rounded border border-slate-300 px-2 py-1 text-[12px] text-slate-700';
+
+  return (
+    <div className="rounded border border-slate-200 bg-white">
+      <div className="border-b border-slate-200 px-4 py-3">
+        <h3 className="font-semibold text-slate-800">Já decididos</h3>
+        <p className="text-slate-500">Todos os documentos já decididos. Busque por empresa, documento, arquivo, CNPJ/CPF ou telefone. A coluna <b>Leitura</b> mostra o que o WhatsApp do cliente confirmou.</p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <label className="relative"><Search size={13} className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input value={busca} onChange={(ev) => setBusca(ev.target.value)} placeholder="Empresa, documento, CNPJ, telefone…" className={`${INP} w-72 pl-7`} /></label>
+          <select value={status} onChange={(ev) => { setStatus(ev.target.value); setPagina(1); }} className={INP}>
+            {FILTROS.map(([v, r]) => <option key={v} value={v}>{r}</option>)}
+          </select>
+          <label className="flex items-center gap-1 text-slate-500">de <input type="date" value={de} onChange={(ev) => { setDe(ev.target.value); setPagina(1); }} className={INP} /></label>
+          <label className="flex items-center gap-1 text-slate-500">até <input type="date" value={ate} onChange={(ev) => { setAte(ev.target.value); setPagina(1); }} className={INP} /></label>
+          {filtrando && <button onClick={() => { setBusca(''); setBuscaFeita(''); setStatus(''); setDe(''); setAte(''); setPagina(1); }} className="text-[12px] text-marca-600 hover:underline">limpar filtros</button>}
+          <span className="ml-auto text-[12px] text-slate-500">{carregando ? <Loader2 size={13} className="inline animate-spin" /> : res ? `${res.total} documento(s)` : ''}</span>
         </div>
       </div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[900px]">
+          <thead><tr className="border-b border-slate-200 bg-slate-50 text-left text-[12px] font-semibold text-marca-600">
+            <th className="px-4 py-2">Empresa</th><th className="px-4 py-2">Documento</th><th className="px-4 py-2">Situação</th><th className="px-4 py-2">Leitura</th><th className="px-4 py-2">Quando</th><th className="px-4 py-2"></th>
+          </tr></thead>
+          <tbody className="divide-y divide-slate-100">
+            {!res ? <tr><td colSpan={6} className="px-4 py-6 text-center text-slate-400">Carregando…</td></tr>
+              : linhas.length === 0 ? <tr><td colSpan={6} className="px-4 py-6 text-center text-slate-400">Nada encontrado.</td></tr>
+              : linhas.map((e) => (
+                <tr key={e.id}>
+                  <td className="px-4 py-2 text-slate-700">{nomeEmp(e)}</td>
+                  <td className="px-4 py-2 text-slate-600">{e.obrigacaoNome} · {comp(e)}<div className="text-[11px] text-slate-400">{e.arquivoNome}</div></td>
+                  <td className="px-4 py-2">
+                    <span className={`${BADGE} ${ROTULO[e.status][1]}`}>{ROTULO[e.status][0]}</span>
+                    {(e.status === 'ERRO' || e.status === 'SEM_TELEFONE' || (e.status === 'AGUARDANDO_ENVIO' && e.erro)) && <div className="mt-0.5 text-[11px] text-slate-500">{e.erro}</div>}
+                    {e.status === 'ENVIADO' && e.erro && <div className="mt-0.5 text-[11px] font-semibold text-amber-700">{e.erro}</div>}
+                    {e.status === 'RECUSADO' && e.motivoRecusa && <div className="mt-0.5 text-[11px] text-slate-500">{e.motivoRecusa}</div>}
+                  </td>
+                  <td className="px-4 py-2 text-[11px]">
+                    {e.status !== 'ENVIADO' ? <span className="text-slate-300">—</span>
+                      : e.fones.map((f) => { const st = leitura[e.id]?.[f.replace(/\D/g, '')]; const r = st ? LEIT[st] : null;
+                        return <div key={f} title={r?.[2] ?? 'Consultando o WhatsApp do escritório…'}><span className="text-slate-500">{f}</span> <span className={`font-semibold ${r?.[1] ?? 'text-slate-300'}`}>{r?.[0] ?? '…'}</span></div>; })}
+                  </td>
+                  <td className="px-4 py-2 text-slate-500">{quando(e.enviadoEm || e.aprovadoEm || e.createdAt)}</td>
+                  <td className="px-4 py-2 text-right whitespace-nowrap">
+                    <button onClick={() => abrir(e)} title="Ver o documento" className="mr-1 inline-flex items-center gap-1 rounded border border-slate-300 px-2 py-1 text-[12px] text-slate-600 hover:bg-slate-50"><Eye size={12} /> Ver</button>
+                    {(e.status === 'ERRO' || e.status === 'SEM_TELEFONE' || e.status === 'AGUARDANDO_ENVIO') && (
+                      <button onClick={() => reenviar(e)} disabled={!!ocupado} className="inline-flex items-center gap-1 rounded border border-slate-300 px-2 py-1 text-[12px] text-slate-600 hover:bg-slate-50 disabled:opacity-50"><RotateCw size={12} /> Tentar agora</button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      </div>
+      {res && paginas > 1 && (
+        <div className="flex items-center justify-end gap-2 border-t border-slate-200 px-4 py-2 text-[12px] text-slate-600">
+          <button disabled={pagina <= 1} onClick={() => setPagina((p) => p - 1)} className="rounded border border-slate-300 px-2 py-0.5 disabled:opacity-40">‹ anterior</button>
+          <span>página {pagina} de {paginas}</span>
+          <button disabled={pagina >= paginas} onClick={() => setPagina((p) => p + 1)} className="rounded border border-slate-300 px-2 py-0.5 disabled:opacity-40">próxima ›</button>
+        </div>
+      )}
     </div>
   );
 }

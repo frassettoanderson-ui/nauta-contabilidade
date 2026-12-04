@@ -94,7 +94,10 @@ Segue o documento. Qualquer dúvida, estamos à disposição.`;
 
   const itens = dados?.itens ?? [];
   const pend = itens.filter((e) => e.status === 'AGUARDANDO_APROVACAO');
-  const resto = itens.filter((e) => e.status !== 'AGUARDANDO_APROVACAO').slice(0, 60);
+  // 04/12/2026 (usuário: "não apareceu o do Marcos" / "2 com problema no envio"): com problema (erro, sem telefone) ou
+  // aguardando envio ficam SEMPRE no topo, mesmo sendo antigos; depois os últimos 60 decididos
+  const ehProblema = (e: Envio) => e.status === 'ERRO' || e.status === 'SEM_TELEFONE' || e.status === 'AGUARDANDO_ENVIO';
+  const resto = [...itens.filter(ehProblema), ...itens.filter((e) => e.status !== 'AGUARDANDO_APROVACAO' && !ehProblema(e)).slice(0, 60)];
   const problemas = (dados?.contagem.ERRO ?? 0) + (dados?.contagem.SEM_TELEFONE ?? 0);
   const aguardandoEnvio = dados?.contagem.AGUARDANDO_ENVIO ?? 0;
 

@@ -152,6 +152,26 @@ export default function FinanceiroPage() {
   // 04/12/2026 (usuário): "crie o botão de inativar no financeiro, ao lado de cada empresa. eu clicando é pra inativar em tudo."
   // Mesmo efeito do Inativar da lista de Empresas do Obrigô: Obrigô, ERP (cobranças para frente), onboarding e CRM da Elliza.
   const [inativando, setInativando] = useState<string | null>(null)
+  // 04/12/2026 (usuário): "filtrar entre inativos e ativos, e tbm ativar de novo"
+  const [situ, setSitu] = useState<'ativos' | 'inativos' | 'todos'>('ativos')
+  const inativo = (r: Row) => s(r.cliente_situacao) === 'inativo'
+  async function reativar(r: Row) {
+    const nome = s(r.emp_nome) || s(r.lead_nome)
+    if (!s(r.cliente_id)) { alert('Este cliente não tem cadastro de empresa — reative pela lista de Empresas do Obrigô.'); return }
+    if (!confirm(`REATIVAR ${nome}?
+
+Volta a ser cliente: Obrigô, cobranças (Asaas), onboarding (se não tinha concluído) e CRM da Elliza.`)) return
+    setInativando(s(r.lead_id))
+    try {
+      const res = await fetch('/api/financeiro/inativar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clienteId: s(r.cliente_id), reativar: true }) })
+      const j = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(j.error || 'erro ' + res.status)
+      alert(`${nome} reativada.
+O CRM da Elliza é atualizado pelo robô em até 5 minutos.`)
+      load()
+    } catch (e) { alert('Não foi possível reativar: ' + (e as Error).message) }
+    finally { setInativando(null) }
+  }
   async function inativar(r: Row) {
     const nome = s(r.emp_nome) || s(r.lead_nome)
     if (!s(r.cliente_id)) { alert('Este cliente ainda não tem cadastro de empresa — inative pela lista de Empresas do Obrigô.'); return }
@@ -179,7 +199,7 @@ O CRM da Elliza é atualizado pelo robô em até 5 minutos.`)
     finally { setSyncing(null) }
   }
 
-  const base = rows ?? []
+  const base = (rows ?? []).filter(r => situ === 'todos' || (situ === 'inativos' ? inativo(r) : !inativo(r)))
 
   // Cobrança = clientes com honorário em atraso (qualquer mês passado não pago — status_global),
   // exceto os da Nauta Contabilidade (cobrança manual, fora do fluxo automático).
@@ -284,6 +304,12 @@ O CRM da Elliza é atualizado pelo robô em até 5 minutos.`)
               Asaas · {asaas.ambiente === 'production' ? 'produção' : 'sandbox (teste)'}
             </span>
           )}
+          <div className="inline-flex h-10 rounded-xl overflow-hidden text-xs font-bold" style={{ border: '1px solid var(--sys-border-2)' }}>
+            {([['ativos', 'Ativos'], ['inativos', 'Inativos'], ['todos', 'Todos']] as const).map(([id, rot]) => (
+              <button key={id} onClick={() => setSitu(id)} className="px-3"
+                style={{ background: situ === id ? '#F47920' : 'var(--sys-surface-3)', color: situ === id ? '#fff' : '#94a3b8' }}>{rot}</button>
+            ))}
+          </div>
           <div className="relative">
             <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500" />
             <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar empresa ou responsável..."
@@ -341,7 +367,7 @@ O CRM da Elliza é atualizado pelo robô em até 5 minutos.`)
                 return (
                   <tr key={s(r.lead_id)} onClick={() => setCobranca(r)}
                     className="cursor-pointer transition-colors hover:bg-white/[0.03]" style={{ borderBottom: '1px solid var(--sys-surface-4)' }}>
-                    <td className="px-4 py-3 font-semibold text-white">{s(r.emp_nome) || s(r.lead_nome) || '—'}</td>
+                    <td className="px-4 py-3 font-semibold text-white">{s(r.emp_nome) || s(r.lead_nome) || '—'}{inativo(r) && <span className="ml-2 text-[10px] font-bold px-1.5 py-0.5 rounded" style={{ background: 'rgba(239,68,68,0.15)', color: '#f87171' }}>INATIVO</span>}</td>
                     <td className="px-4 py-3 text-[#22c55e] font-bold">{money(bol ? bol.valor : r.valor_honorario)}</td>
                     <td className="px-4 py-3 text-gray-400">{dataBR(bol ? bol.vencimento : r.proximo_vencimento)}</td>
                     <td className="px-4 py-3"><StatusBadge status={bol && !atrasado(r) ? 'a_vencer' : s(r.status_global || r.financeiro_status)} meses={meses} /></td>
@@ -400,11 +426,19 @@ O CRM da Elliza é atualizado pelo robô em até 5 minutos.`)
                                 <MessageCircle size={12} /> Enviar cobrança
                               </a>
                             )}
-                            <button onClick={() => inativar(r)} disabled={inativando === lid}
-                              title="Inativar em tudo: Obrigô, cobranças para frente, onboarding e CRM da Elliza"
-                              className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 h-7 rounded-lg disabled:opacity-40" style={{ background: '#ef4444', color: '#fff' }}>
-                              {inativando === lid ? <Loader2 size={12} className="animate-spin" /> : <Power size={12} />} Inativar
-                            </button>
+                            {inativo(r) ? (
+                              <button onClick={() => reativar(r)} disabled={inativando === lid}
+                                title="Reativar: volta ao Obrigô, às cobranças, ao onboarding e ao CRM da Elliza"
+                                className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 h-7 rounded-lg disabled:opacity-40" style={{ background: '#16a34a', color: '#fff' }}>
+                                {inativando === lid ? <Loader2 size={12} className="animate-spin" /> : <Power size={12} />} Reativar
+                              </button>
+                            ) : (
+                              <button onClick={() => inativar(r)} disabled={inativando === lid}
+                                title="Inativar em tudo: Obrigô, cobranças para frente, onboarding e CRM da Elliza"
+                                className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 h-7 rounded-lg disabled:opacity-40" style={{ background: '#ef4444', color: '#fff' }}>
+                                {inativando === lid ? <Loader2 size={12} className="animate-spin" /> : <Power size={12} />} Inativar
+                              </button>
+                            )}
                             {ult && (
                               <span className="text-[10px] text-gray-500 whitespace-nowrap" title={`Último envio: ${ult.tipo} por ${ult.canal}`}>
                                 {ult.ok ? '✓' : '✗'} {rotuloEnvio(ult.tipo)} {ult.data.slice(8, 10)}/{ult.data.slice(5, 7)}

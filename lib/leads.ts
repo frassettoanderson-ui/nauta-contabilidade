@@ -331,7 +331,7 @@ export async function listFinanceiro(empresaId: string, competencia?: string) {
         l.id AS lead_id, l.nome AS lead_nome, l.whatsapp, l.email,
         l.valor_honorario, l.honorario_vencimento, l.contabilidade,
         l.origem AS lead_origem, l.interesse AS lead_interesse,
-        c.id AS cliente_id, c.emp_nome, c.emp_telefone, c.emp_cidade_estado, c.emp_regime,
+        c.id AS cliente_id, c.emp_nome, c.emp_telefone, c.emp_cidade_estado, c.emp_regime, c.situacao AS cliente_situacao,
         COALESCE(
           (SELECT s.nome_completo FROM cliente_socios s WHERE s.cliente_id = c.id ORDER BY s.ordem ASC LIMIT 1),
           c.cli_nome_completo, l.nome

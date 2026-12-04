@@ -25,12 +25,14 @@ export async function POST(req: NextRequest) {
   const secret = process.env.SSO_GESTOROA_SECRET
   if (!secret) return NextResponse.json({ error: 'Integração com o Obrigô não configurada' }, { status: 500 })
   const usuario = (session.user as { name?: string | null; email?: string | null } | undefined)?.name || ''
-  const r = await fetch(`${OBRIGO_API}/api/v1/interno/inativar-from-nauta`, {
+  // 04/12/2026 (usuário): "e tbm ativar de novo" — { reativar: true } chama o Reativar do Obrigô
+  const rota = body.reativar === true ? 'reativar-from-nauta' : 'inativar-from-nauta'
+  const r = await fetch(`${OBRIGO_API}/api/v1/interno/${rota}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-internal-secret': secret },
     body: JSON.stringify({ nautaClienteId: clienteId, usuario, observacao: String(body.observacao ?? '') }),
   }).catch(() => null)
   const j = r ? await r.json().catch(() => null) : null
-  if (!r || !r.ok) return NextResponse.json({ error: j?.error?.message || j?.message || 'Não foi possível inativar no Obrigô' }, { status: 502 })
+  if (!r || !r.ok) return NextResponse.json({ error: j?.error?.message || j?.message || (body.reativar === true ? 'Não foi possível reativar no Obrigô' : 'Não foi possível inativar no Obrigô') }, { status: 502 })
   return NextResponse.json({ ok: true, ...(j?.data ?? {}) })
 }

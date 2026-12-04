@@ -148,15 +148,17 @@ export default function FichaAdmissaoPage() {
         <div className="max-w-2xl mx-auto flex flex-col items-center">
           <Image src="/logo-branca.png" alt="Nauta" width={150} height={45} className="h-10 w-auto object-contain mb-3" priority />
           <h1 className="text-xl font-bold text-center" style={{ color: '#fff' }}>Ficha admissional</h1>
-          <span className="mt-3 rounded-full px-4 py-1 text-sm font-semibold" style={{ background: LARANJA, color: '#fff' }}>{func ? 'Parte do funcionário' : 'Parte do empregador'}</span>
+          <span className="mt-3 rounded-full px-4 py-1 text-sm font-semibold" style={{ background: LARANJA, color: '#fff' }}>{func ? 'Empregador e funcionário' : 'Parte do empregador'}</span>
           <p className="text-sm text-center mt-3" style={{ color: '#aebed6' }}>
-            {func ? 'Preencha seus dados. Leva poucos minutos.' : 'Preencha os dados da empresa e da contratação. O funcionário preenche os dados dele em outro link.'}
+            {func ? 'Preencha os dados da empresa, da contratação e do funcionário. Leva poucos minutos.' : 'Preencha os dados da empresa e da contratação. O funcionário preenche os dados dele em outro link.'}
           </p>
         </div>
       </div>
       <div className="max-w-2xl mx-auto px-4 -mt-10 pb-10">
         {func ? <>
-          <Secao titulo="Seus dados">{grade(ADM_FUNCIONARIO, true)}</Secao>
+          {/* 04/12/2026 (usuário): "vamos enviar só uma com a parte do empregado e do empregador" — link único com a ficha inteira */}
+          <Secao titulo="Empregador">{grade(ADM_EMPRESA)}</Secao>
+          <Secao titulo="Dados do funcionário">{grade(ADM_FUNCIONARIO, true)}</Secao>
           <Secao titulo="Filhos menores" subtitulo="Filhos menores de 14 anos (salário-família) e dependentes.">
             <div className="grid sm:grid-cols-2 gap-3">
               <Campo c={{ k: 'adm_filhos_menores', label: 'Possui filhos menores?', tipo: 'simnao', obrig: true }} valor={d.adm_filhos_menores ?? ''} onChange={v => set('adm_filhos_menores', v)} />
@@ -177,10 +179,11 @@ export default function FichaAdmissaoPage() {
             </>}
           </Secao>
           <Secao titulo="Outras informações">{grade(ADM_PERGUNTAS)}</Secao>
-          <Secao titulo="Confirmação">
+          <Secao titulo="Dados da contratação">{grade(ADM_RESERVADO)}</Secao>
+          <Secao titulo="Confirmação do funcionário">
             <label className="flex items-start gap-3 text-sm cursor-pointer" style={{ color: '#1e293b' }}>
               <input type="checkbox" checked={declaro} onChange={e => setDeclaro(e.target.checked)} className="mt-1 w-4 h-4" style={{ accentColor: LARANJA }} />
-              <span>Declaro que as informações acima são verdadeiras e autorizo o seu uso para o meu registro como empregado.</span>
+              <span>Eu, funcionário, declaro que as minhas informações acima são verdadeiras e autorizo o seu uso para o meu registro como empregado.</span>
             </label>
           </Secao>
         </> : <>

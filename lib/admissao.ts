@@ -77,11 +77,14 @@ export function limparEmpregador(body: Record<string, unknown>) {
 }
 
 // grava a parte de um dos dois; quando as duas estão feitas, a ficha fica concluída (preenchido_em)
-export async function gravarParte(token: string, parte: Record<string, unknown>, ip: string) {
+// 04/12/2026 (usuário: "vamos enviar só uma com a parte do empregado e do empregador"): ambas=true → link único,
+// a ficha inteira vem de uma vez e já fica concluída.
+export async function gravarParte(token: string, parte: Record<string, unknown>, ip: string, ambas = false) {
   const f = await porLink(token)
   if (!f) return null
   const agora = new Date().toISOString()
-  const marca = f.papel === 'funcionario' ? { func_em: agora, func_ip: ip } : { emp_em: agora, emp_ip: ip }
+  const marca = ambas ? { func_em: agora, func_ip: ip, emp_em: agora, emp_ip: ip }
+    : f.papel === 'funcionario' ? { func_em: agora, func_ip: ip } : { emp_em: agora, emp_ip: ip }
   const dados = { ...f.dados, ...parte, ...marca }
   const concluir = !!dados.func_em && !!dados.emp_em
   await pool.query(

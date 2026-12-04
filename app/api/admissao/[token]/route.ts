@@ -24,8 +24,11 @@ export async function POST(req: NextRequest, { params }: { params: { token: stri
 
   let parte: Record<string, unknown>
   const falta: string[] = []
-  if (link.papel === 'funcionario') {
-    parte = limparFuncionario(body)
+  // 04/12/2026: link único — o link do funcionário (o que vai na mensagem) traz a ficha inteira (empregador + empregado)
+  const unica = link.papel === 'funcionario'
+  if (unica) {
+    parte = { ...limparEmpregador(body), ...limparFuncionario(body) }
+    ADM_ETAPA2.filter(c => c.obrig && !parte[c.k]).forEach(c => falta.push(c.label))
     ADM_ETAPA1.filter(c => c.obrig && !parte[c.k]).forEach(c => falta.push(c.label))
     if (!parte.adm_filhos_menores) falta.push('Filhos menores (sim/não)')
     if (parte.adm_filhos_menores === 'Sim') {
@@ -39,7 +42,7 @@ export async function POST(req: NextRequest, { params }: { params: { token: stri
     ADM_ETAPA2.filter(c => c.obrig && !parte[c.k]).forEach(c => falta.push(c.label))
   }
   if (falta.length) return NextResponse.json({ error: 'Preencha: ' + falta.join(', ') }, { status: 400 })
-  const r = await gravarParte(params.token, parte, ip)
+  const r = await gravarParte(params.token, parte, ip, unica)
   if (!r) return NextResponse.json({ error: 'Link inválido' }, { status: 404 })
   return NextResponse.json({ ok: true, papel: r.papel, concluida: r.concluida })
 }

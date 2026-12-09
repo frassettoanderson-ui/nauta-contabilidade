@@ -93,7 +93,9 @@ Segue o documento. Qualquer dúvida, estamos à disposição.`;
   }
 
   const itens = dados?.itens ?? [];
-  const pend = itens.filter((e) => e.status === 'AGUARDANDO_APROVACAO');
+  // 09/12/2026 (usuário): "organize as guias no obrigo pelo nome da empresa" — aprovação em ordem alfabética da empresa
+  const pend = itens.filter((e) => e.status === 'AGUARDANDO_APROVACAO')
+    .sort((x, y) => nomeEmp(x).localeCompare(nomeEmp(y), 'pt-BR', { sensitivity: 'base' }) || (x.arquivoNome || '').localeCompare(y.arquivoNome || ''));
   // 04/12/2026 (usuário: "não apareceu o do Marcos" / "2 com problema no envio"): com problema (erro, sem telefone) ou
   // aguardando envio ficam SEMPRE no topo, mesmo sendo antigos; depois os últimos 60 decididos
   const ehProblema = (e: Envio) => e.status === 'ERRO' || e.status === 'SEM_TELEFONE' || e.status === 'AGUARDANDO_ENVIO';

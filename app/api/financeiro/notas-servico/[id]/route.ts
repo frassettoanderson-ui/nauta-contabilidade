@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { empresaAtivaId } from '@/lib/tenant'
-import { validar, emitir, marcarParaTentar, atualizar, excluirRejeitada, cancelar, registrarCancelada, obter, lerNota } from '@/lib/nfse-motor'
+import { validar, emitir, marcarParaTentar, atualizar, excluirRejeitada, cancelar, registrarCancelada, obter, lerNota, cancelarAsaas } from '@/lib/nfse-motor'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
@@ -15,6 +15,12 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   if (!empresaId) return NextResponse.json({ error: 'Sem empresa ativa' }, { status: 400 })
   const quem = session.user?.name ?? session.user?.email ?? ''
   const b = await req.json().catch(() => ({}))
+  // Nota automática do Asaas (id "asaas:<id>"): só cancelar, pelo próprio Asaas
+  if (params.id.startsWith('asaas:')) {
+    if (b.acao !== 'cancelar') return NextResponse.json({ error: 'Nota do Asaas: só dá para cancelar por aqui.' }, { status: 400 })
+    try { return NextResponse.json(await cancelarAsaas(params.id.slice(6), empresaId)) }
+    catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 422 }) }
+  }
   if (b.acao === 'tentar') {
     if (b.dados) {
       const n = lerNota(b.dados)

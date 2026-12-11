@@ -134,7 +134,7 @@ export default function NotasFiscaisPage() {
                     <td className="px-3 py-3 font-bold text-white whitespace-nowrap">{s(r.numero) || '—'}</td>
                     <td className="px-3 py-3">
                       <p className="font-semibold text-white">{s(r.tomador_nome)}</p>
-                      <p className="text-[11px] text-gray-500 mt-0.5">{fmtDoc(s(r.tomador_doc))}</p>
+                      <p className="text-[11px] text-gray-500 mt-0.5">{fmtDoc(s(r.tomador_doc))}{r.origem === 'asaas' && <span className="ml-1.5 font-bold" style={{ color: '#69a8d9' }}>· Asaas</span>}</p>
                     </td>
                     <td className="px-3 py-3 text-gray-300 whitespace-nowrap capitalize">{mesAno(r.competencia)}</td>
                     <td className="px-3 py-3 text-white font-semibold whitespace-nowrap">{brl(r.valor)}</td>
@@ -147,8 +147,8 @@ export default function NotasFiscaisPage() {
                     </td>
                     <td className="px-3 py-3">
                       <div className="flex items-center gap-1.5 justify-end">
-                        {!!r.chave && (
-                          <a href={`/api/financeiro/notas-servico/${id}/pdf`} target="_blank" rel="noreferrer" title="Abrir o PDF (DANFSE)" className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 h-7 rounded-lg" style={{ background: '#69a8d9', color: '#fff' }}>
+                        {(!!r.chave || !!r.pdf_url) && (
+                          <a href={r.pdf_url ? s(r.pdf_url) : `/api/financeiro/notas-servico/${id}/pdf`} target="_blank" rel="noreferrer" title="Abrir o PDF (DANFSE)" className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 h-7 rounded-lg" style={{ background: '#69a8d9', color: '#fff' }}>
                             <Download size={12} /> PDF
                           </a>
                         )}
@@ -157,12 +157,12 @@ export default function NotasFiscaisPage() {
                             <Ban size={12} /> Cancelar
                           </button>
                         )}
-                        {(r.status === 'REJEITADA' || r.status === 'SEM_RESPOSTA') && (
+                        {r.origem !== 'asaas' && (r.status === 'REJEITADA' || r.status === 'SEM_RESPOSTA') && (
                           <button onClick={() => setNova(r)} title="Corrigir e emitir de novo" className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 h-7 rounded-lg" style={{ background: '#F47920', color: '#fff' }}>
                             <RotateCcw size={12} /> Tentar de novo
                           </button>
                         )}
-                        {r.status === 'REJEITADA' && (
+                        {r.origem !== 'asaas' && r.status === 'REJEITADA' && (
                           <button onClick={() => excluir(r)} title="Tirar da lista" className="inline-flex items-center justify-center w-7 h-7 rounded-lg" style={{ background: 'rgba(239,68,68,0.12)', color: '#f87171' }}>
                             <Trash2 size={13} />
                           </button>
@@ -400,6 +400,7 @@ function CancelarModal({ nota, onClose, onFeito }: { nota: Row; onClose: () => v
       const res = await fetch(`/api/financeiro/notas-servico/${s(nota.id)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acao, codigoMotivo: codigo, justificativa: just }) })
       const j = await res.json().catch(() => ({}))
       if (!res.ok) { setErro(j.error || 'Não foi possível cancelar.'); return }
+      if (nota.origem === 'asaas') alert('Pedido de cancelamento enviado ao Asaas. A situação atualiza sozinha em alguns minutos.')
       onFeito(); onClose()
     } catch { setErro('Sem resposta do servidor. Confira a nota antes de tentar de novo.') }
     finally { setEnviando(false) }
@@ -419,7 +420,8 @@ function CancelarModal({ nota, onClose, onFeito }: { nota: Row; onClose: () => v
         </Campo>
         {erro && <p className="text-sm text-red-400">{erro}</p>}
         <div className="flex items-center justify-between gap-2">
-          <button onClick={() => enviar('registrar_cancelada')} disabled={enviando} className="text-[11px] text-gray-500 hover:text-gray-300 underline">Já cancelei no portal: só registrar</button>
+          {nota.origem === 'asaas' ? <span className="text-[11px] text-gray-500">Cancela pelo Asaas</span> :
+          <button onClick={() => enviar('registrar_cancelada')} disabled={enviando} className="text-[11px] text-gray-500 hover:text-gray-300 underline">Já cancelei no portal: só registrar</button>}
           <button onClick={() => enviar('cancelar')} disabled={enviando || just.trim().length < 15} className="h-10 px-5 rounded-xl text-sm font-bold text-white flex items-center gap-2 disabled:opacity-40" style={{ background: '#ef4444' }}>
             {enviando ? <><Loader2 size={15} className="animate-spin" /> Cancelando…</> : <><Ban size={15} /> Cancelar nota</>}
           </button>

@@ -42,9 +42,40 @@ async function chamar(caminho: string, corpo: Record<string, unknown>, timeoutMs
   return { http: res.status, dados }
 }
 
+// 11/12/2026 (usuário: "importar as 34 notas e deixar tudo na tela"): além das emitidas aqui, a lista mostra AO VIVO
+// as notas automáticas do Asaas (financeiro_notas), com id "asaas:<id>" — as próximas automáticas também aparecem.
+const STATUS_ASAAS: Record<string, string> = { AUTHORIZED: 'AUTORIZADA', CANCELED: 'CANCELADA', ERROR: 'REJEITADA', CANCELLATION_DENIED: 'AUTORIZADA' }
 export async function listar(empresaId: string) {
-  const r = await pool.query(`SELECT * FROM notas_servico WHERE empresa_id = $1 ORDER BY criado_em DESC LIMIT 500`, [empresaId])
-  return r.rows
+  const proprias = (await pool.query(`SELECT *, 'motor' AS origem FROM notas_servico WHERE empresa_id = $1 ORDER BY criado_em DESC LIMIT 500`, [empresaId])).rows
+  const asaas = (await pool.query(
+    `SELECT n.*, c.emp_cnpj, c.cli_cpf, c.emp_nome, c.cli_nome_completo, l.nome AS lead_nome, coalesce(c.emp_email, l.email) AS email
+       FROM financeiro_notas n JOIN leads l ON l.id = n.lead_id LEFT JOIN clientes c ON c.lead_id = l.id
+      WHERE c.empresa_id = $1 AND n.asaas_invoice_id IS NOT NULL AND n.status NOT IN ('PREVIA', 'DESCARTADA')
+      ORDER BY n.criado_em DESC LIMIT 500`, [empresaId])).rows
+  const doAsaas = asaas.map(n => {
+    const cnpj = String(n.emp_cnpj || '').replace(/\D/g, '')
+    const pj = cnpj.length === 14
+    return {
+      id: `asaas:${n.id}`, origem: 'asaas', status: STATUS_ASAAS[n.status] ?? 'PROCESSANDO', numero: n.numero, chave: null, pdf_url: n.pdf_url,
+      tomador_nome: (pj ? n.emp_nome : n.cli_nome_completo || n.emp_nome) || n.lead_nome, tomador_doc: pj ? cnpj : String(n.cli_cpf || '').replace(/\D/g, ''),
+      tomador_email: n.email, valor: n.valor, competencia: n.competencia, emitida_em: n.status === 'AUTHORIZED' ? n.atualizado_em : null,
+      criado_em: n.criado_em, criado_por: n.origem === 'manual' ? 'Asaas (manual)' : 'Asaas (automática)', motivo: n.erro, ambiente: 1,
+      cancelada_em: n.status === 'CANCELED' ? n.atualizado_em : null,
+    }
+  })
+  return [...proprias, ...doAsaas].sort((a, b) => (Number(b.numero) || 1e9) - (Number(a.numero) || 1e9) || String(b.criado_em).localeCompare(String(a.criado_em)))
+}
+
+/** Cancela no Asaas uma nota automática de lá (o status final chega pela rodada/webhook das notas do Asaas). */
+export async function cancelarAsaas(notaId: string, empresaId: string) {
+  const { asaasApi } = await import('./asaas')
+  const n = (await pool.query(
+    `SELECT n.* FROM financeiro_notas n JOIN clientes c ON c.lead_id = n.lead_id WHERE n.id = $1 AND c.empresa_id = $2`, [notaId, empresaId])).rows[0]
+  if (!n?.asaas_invoice_id) throw new Error('Nota do Asaas não encontrada.')
+  if (n.status !== 'AUTHORIZED') throw new Error('Só nota autorizada pode ser cancelada.')
+  const inv = await asaasApi<{ status?: string }>(`/invoices/${n.asaas_invoice_id}/cancel`, { method: 'POST' })
+  await pool.query(`UPDATE financeiro_notas SET status = $2, atualizado_em = now() WHERE id = $1`, [notaId, inv?.status || 'PROCESSING_CANCELLATION'])
+  return { ok: true }
 }
 
 // Tomadores: clientes do perfil ativo, com o documento que vai na nota (CNPJ da empresa; sem CNPJ, o CPF do cliente)

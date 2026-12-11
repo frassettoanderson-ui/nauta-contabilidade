@@ -134,7 +134,14 @@ export async function emitir(id: string) {
       await pool.query(`UPDATE notas_servico SET status = 'REJEITADA', motivo = $2, tentativas = tentativas + 1 WHERE id = $1`,
         [id, erroDo(r).slice(0, 2000)])
     }
-  } catch {
+  } catch (e) {
+    // Conexão recusada = o pedido nem chegou ao motor (nada foi emitido): pode tentar de novo sem conferir
+    const codigo = (e as { cause?: { code?: string } })?.cause?.code
+    if (codigo === 'ECONNREFUSED' || codigo === 'ENOTFOUND' || (e as Error).message?.includes('não está configurado')) {
+      await pool.query(`UPDATE notas_servico SET status = 'REJEITADA', tentativas = tentativas + 1, motivo = $2 WHERE id = $1`,
+        [id, 'O motor fiscal está fora do ar; nada foi emitido. Tente de novo em instantes.'])
+      return (await pool.query(`SELECT * FROM notas_servico WHERE id = $1`, [id])).rows[0]
+    }
     await pool.query(
       `UPDATE notas_servico SET status = 'SEM_RESPOSTA', tentativas = tentativas + 1,
           motivo = 'O emissor não respondeu a tempo. A nota pode ter sido emitida: confira no Emissor Nacional (gov.br/nfse) antes de tentar de novo.'

@@ -164,7 +164,7 @@ const NAV: NavItem[] = [
   { label: 'Financeiro', icon: DollarSign, children: [
     { label: 'Faturamento',    href: '/sistema/financeiro/faturamento',    icon: DollarSign },
     { label: 'Cobrança',       href: '/sistema/financeiro/cobranca',       icon: AlertTriangle },
-    { label: 'Notas Fiscais',  href: '/sistema/financeiro/notas-fiscais',  icon: FileText },
+    { label: 'Notas Fiscais',  href: '/sistema/financeiro/notas-fiscais',  icon: FileText, so: 'atuan' },
     { label: 'Lançar Entrada', href: '/sistema/financeiro/lancar-entrada',  icon: ArrowDownCircle, so: 'atuan' },
     { label: 'Lançar Despesa', href: '/sistema/financeiro/lancar-despesa',  icon: ArrowUpCircle, so: 'atuan' },
     { label: 'Despesas Fixas', href: '/sistema/financeiro/despesas-fixas',  icon: Repeat, so: 'atuan' },

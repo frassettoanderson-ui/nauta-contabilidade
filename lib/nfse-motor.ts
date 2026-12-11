@@ -4,11 +4,11 @@ import pool from './db'
 // "emissor de nota fiscal de serviço, tanto da Atuan como da Nauta — já temos o motor pronto, pode usar ele".
 // Quem emite é o motor fiscal da HolyTech (emissor-fiscal, PHP, VPS 89.117.79.163, Padrão Nacional da NFS-e),
 // alcançado por túnel SSH (EMISSOR_URL). O ERP só fala HTTP com ele; certificado e senhas ficam no motor.
-// O emitente segue o perfil ativo do ERP (Atuan × Nauta). As notas automáticas do Asaas (lib/nfse.ts) seguem à parte.
+// Só a Atuan emite por aqui (11/12/2026, usuário). As notas automáticas do Asaas (lib/nfse.ts) seguem à parte.
 
 export const EMITENTES: Record<string, { cnpj: string; razao: string; municipio: string }> = {
   atuan: { cnpj: '68561252000123', razao: 'ATUAN CONTABILIDADE DIGITAL LTDA', municipio: '4207304' },
-  nauta: { cnpj: '19361966000182', razao: 'NAUTA CONTABILIDADE LTDA', municipio: '4207304' },
+  // 11/12/2026 (usuário): só a Atuan emite por aqui; a Nauta não precisa
 }
 
 // Padrão das notas (o mesmo da nota modelo / config das notas do Asaas): 17.02.02 + NBS 1.1806.40.00, sem retenção

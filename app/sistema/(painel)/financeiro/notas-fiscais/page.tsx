@@ -5,7 +5,7 @@ import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { Loader2, Search, FileText, Plus, X, Download, RotateCcw, Ban, Trash2, AlertTriangle, Check } from 'lucide-react'
 
-// 11/12/2026: Financeiro › Notas Fiscais — NFS-e da Atuan e da Nauta pelo motor fiscal (Padrão Nacional)
+// 11/12/2026: Financeiro › Notas Fiscais — NFS-e da Atuan pelo motor fiscal (Padrão Nacional)
 
 type Row = Record<string, unknown>
 type Cliente = { id: string; nome: string; fantasia: string | null; doc: string; email: string | null; situacao: string | null }
@@ -77,7 +77,7 @@ export default function NotasFiscaisPage() {
     return (
       <div className="p-6 lg:p-8">
         <h1 className="text-2xl font-black text-white flex items-center gap-2"><FileText size={22} className="text-[color:var(--sys-accent)]" /> Notas Fiscais</h1>
-        <p className="text-gray-400 text-sm mt-4">O perfil <b className="text-white">{d.perfil}</b> não emite nota por aqui. Troque para Atuan ou Nauta no menu do topo.</p>
+        <p className="text-gray-400 text-sm mt-4">O perfil <b className="text-white">{d.perfil}</b> não emite nota por aqui. Só a Atuan emite nota por aqui: troque para Atuan no menu do topo.</p>
       </div>
     )
   }

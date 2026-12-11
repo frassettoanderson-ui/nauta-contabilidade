@@ -7,7 +7,7 @@ import { EMITENTES, PADRAO, motorConfigurado, listar, tomadores, validar, criar,
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
 
-// 11/12/2026: Financeiro › Notas Fiscais (NFS-e pelo motor fiscal). O emitente é o perfil ativo (Atuan × Nauta).
+// 11/12/2026: Financeiro › Notas Fiscais (NFS-e pelo motor fiscal). Só a Atuan emite.
 export async function GET() {
   const session = await getServerSession(authOptions)
   if (!session) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
   if (!session) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
   const emp = await empresaAtiva()
   const emitente = emp ? EMITENTES[emp.slug] : null
-  if (!emp || !emitente) return NextResponse.json({ error: 'Este perfil não emite nota por aqui (só Atuan e Nauta).' }, { status: 400 })
+  if (!emp || !emitente) return NextResponse.json({ error: 'Este perfil não emite nota por aqui (só a Atuan).' }, { status: 400 })
   if (!motorConfigurado()) return NextResponse.json({ error: 'O emissor fiscal não está configurado neste servidor.' }, { status: 503 })
   const n = lerNota(await req.json().catch(() => ({})))
   const erro = validar(n)

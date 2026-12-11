@@ -43,14 +43,15 @@ async function chamar(caminho: string, corpo: Record<string, unknown>, timeoutMs
 }
 
 // 11/12/2026 (usuário: "importar as 34 notas e deixar tudo na tela"): além das emitidas aqui, a lista mostra AO VIVO
-// as notas automáticas do Asaas (financeiro_notas), com id "asaas:<id>" — as próximas automáticas também aparecem.
+// as notas automáticas do Asaas (financeiro_notas; a conta do Asaas é da Atuan, então TODAS, mesmo de cliente do perfil Nauta), com id "asaas:<id>" — as próximas automáticas também aparecem.
 const STATUS_ASAAS: Record<string, string> = { AUTHORIZED: 'AUTORIZADA', CANCELED: 'CANCELADA', ERROR: 'REJEITADA', CANCELLATION_DENIED: 'AUTORIZADA' }
 export async function listar(empresaId: string) {
   const proprias = (await pool.query(`SELECT *, 'motor' AS origem FROM notas_servico WHERE empresa_id = $1 ORDER BY criado_em DESC LIMIT 500`, [empresaId])).rows
   const asaas = (await pool.query(
     `SELECT n.*, c.emp_cnpj, c.cli_cpf, c.emp_nome, c.cli_nome_completo, l.nome AS lead_nome, coalesce(c.emp_email, l.email) AS email
-       FROM financeiro_notas n JOIN leads l ON l.id = n.lead_id LEFT JOIN clientes c ON c.lead_id = l.id
-      WHERE c.empresa_id = $1 AND n.asaas_invoice_id IS NOT NULL AND n.status NOT IN ('PREVIA', 'DESCARTADA')
+       FROM financeiro_notas n JOIN leads l ON l.id = n.lead_id
+       LEFT JOIN LATERAL (SELECT * FROM clientes c WHERE c.lead_id = l.id ORDER BY (c.empresa_id = $1) DESC LIMIT 1) c ON true
+      WHERE n.asaas_invoice_id IS NOT NULL AND n.status NOT IN ('PREVIA', 'DESCARTADA')
       ORDER BY n.criado_em DESC LIMIT 500`, [empresaId])).rows
   const doAsaas = asaas.map(n => {
     const cnpj = String(n.emp_cnpj || '').replace(/\D/g, '')
@@ -70,7 +71,7 @@ export async function listar(empresaId: string) {
 export async function cancelarAsaas(notaId: string, empresaId: string) {
   const { asaasApi } = await import('./asaas')
   const n = (await pool.query(
-    `SELECT n.* FROM financeiro_notas n JOIN clientes c ON c.lead_id = n.lead_id WHERE n.id = $1 AND c.empresa_id = $2`, [notaId, empresaId])).rows[0]
+    `SELECT n.* FROM financeiro_notas n WHERE n.id = $1 AND EXISTS (SELECT 1 FROM empresas e WHERE e.id = $2 AND e.slug = 'atuan')`, [notaId, empresaId])).rows[0]
   if (!n?.asaas_invoice_id) throw new Error('Nota do Asaas não encontrada.')
   if (n.status !== 'AUTHORIZED') throw new Error('Só nota autorizada pode ser cancelada.')
   const inv = await asaasApi<{ status?: string }>(`/invoices/${n.asaas_invoice_id}/cancel`, { method: 'POST' })
